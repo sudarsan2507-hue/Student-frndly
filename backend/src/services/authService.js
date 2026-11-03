@@ -105,7 +105,7 @@ class AuthService {
             email,
             password: randomHash,
             role:   isCompany ? 'admin'   : 'student',
-            status: isCompany ? 'pending' : 'pending',
+            status: isCompany ? 'pending' : 'approved',
         });
 
         const { password: _, ...u } = user;
