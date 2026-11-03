@@ -3,12 +3,12 @@ import axios from 'axios';
 // Local dev: relative '/api', proxied to localhost:3000 by Vite (see
 // vite.config.js) — no env var needed. Production (Vercel): the static
 // frontend has no backend of its own, so VITE_API_URL must point at the
-// deployed backend's origin (e.g. https://student-frndly-backend.onrender.com).
+// deployed backend's full API path (e.g.
+// https://student-frndly-backend.onrender.com/api — matches
+// frontend/.env.example, which already documented this convention).
 // Falls back to '/api' if unset, which is only correct when a backend is
 // actually reachable at that same origin.
-const API_BASE_URL = import.meta.env.VITE_API_URL
-    ? `${import.meta.env.VITE_API_URL.replace(/\/$/, '')}/api`
-    : '/api';
+const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
 /**
  * Axios instance with authentication interceptors
