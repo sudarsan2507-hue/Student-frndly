@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import voxelSrc from '../assets/login-portrait-voxel.png';
-import realSrc from '../assets/login-portrait-color.png';
+import realSrc from '../assets/portraits/kitty-color.webp';
 import './VoxelPortrait.css';
 
 /**
@@ -15,7 +15,7 @@ import './VoxelPortrait.css';
  *    plus two thin bevel faces (top/right) — not WebGL, cheap enough at
  *    ~2,000 cells to redraw every frame with Canvas2D.
  * 2. Once the build finishes, a crossfade to the actual full-resolution
- *    cutout (`login-portrait-color.png`) — the blocky voxel "resolves"
+ *    cutout (`portraits/kitty-color.webp`) — the blocky voxel "resolves"
  *    into the real image.
  *
  * The grid is a front-facing block projection (col→x, row→y, no skew),
@@ -320,11 +320,11 @@ const VoxelPortrait = ({ animate = true, className = '', onComplete }) => {
                         ref={canvasRef}
                         className={`voxel-canvas ${built ? 'is-out' : ''}`}
                         role="img"
-                        aria-label="An illustrated portrait, dark-haired with large detailed eyes"
+                        aria-label="Illustrated cat-eared girl with dark violet hair and bright blue eyes, making a peace sign"
                     />
                     <img
                         src={realSrc}
-                        alt="An illustrated portrait, dark-haired with large detailed eyes"
+                        alt="Illustrated cat-eared girl with dark violet hair and bright blue eyes, making a peace sign"
                         className={`voxel-real ${built ? 'is-in' : ''}`}
                         draggable="false"
                     />

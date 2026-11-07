@@ -11,25 +11,35 @@
     height: 100%;
 }
 
-/* Reserved chrome: top bar + tagline above, and on narrow viewports the
-   bottom-docked ask-bubble/card below — kept in CSS (not JS) so the
+/* Reserved chrome: just the top bar on desktop (the tagline sits to the
+   left of the character and gets its own scrim), and on narrow viewports
+   the tagline above plus part of the bottom-docked card below — kept in CSS (not JS) so the
    canvas/real-image fit logic just measures this box directly. Absolutely
    positioned (not padding on .voxel-stage) so the canvas and the real
    image both size against the SAME reserved box — padding on a
    position:relative ancestor doesn't shrink an inset:0 absolute child. */
 .voxel-content {
     position: absolute;
-    top: 130px;
+    top: 64px;
     left: 0;
     right: 0;
-    bottom: 0;
+    bottom: 8px;
     display: flex;
     align-items: center;
     justify-content: center;
 }
 
 @media (max-width: 920px) {
-    .voxel-content { bottom: 40vh; }
+    /* The tagline wraps taller here, and portraits whose ears reach the
+       top of their frame would otherwise sit on its last line. */
+    /* Bottom reserve is smaller than the card: the glass card overlaps the
+       lower part of a full-figure character rather than shrinking her. */
+    .voxel-content { top: 176px; bottom: 16vh; }
+}
+
+/* Short phones hide the tagline's sub-line (Login.css), so start higher. */
+@media (max-width: 920px) and (max-height: 780px) {
+    .voxel-content { top: 124px; }
 }
 
 /* The canvas's width/height ATTRIBUTES are set in device pixels (for a
