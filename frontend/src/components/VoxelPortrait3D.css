@@ -1,0 +1,103 @@
+/* VoxelPortrait3D layers. The canvas and the cutouts fill the same reserved
+   .voxel-content box. Switching between them is instant on purpose: the
+   WebGL reveal ends on a mosaic that is pixel-identical to the <img>, so a
+   CSS crossfade would only add a visible double-exposure. */
+
+/* Idle motion lives on two wrappers around BOTH the canvas and the cutouts,
+   so whatever transform is current applies to both and the handover between
+   them still lines up. Tilt: --rx/--ry written from JS (cursor, eased).
+   Breathe: a slow CSS loop that only runs while a cutout is showing and is
+   paused (not removed) otherwise, so it never snaps back mid-transform. */
+.vp3-tilt {
+    position: absolute;
+    inset: 0;
+    transform: perspective(1600px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+}
+.vp3-tilt.is-idle { cursor: pointer; }
+
+.vp3-breathe {
+    position: absolute;
+    inset: 0;
+    animation: vp3Breathe 5.5s ease-in-out infinite alternate;
+    animation-play-state: paused;
+}
+.vp3-breathe.is-idle { animation-play-state: running; }
+@keyframes vp3Breathe {
+    from { transform: translateY(0) scale(1); }
+    to   { transform: translateY(-5px) scale(1.012); }
+}
+
+.vp3-gl {
+    position: absolute;
+    inset: 0;
+}
+.vp3-gl canvas { display: block; }
+.vp3-gl.is-out { visibility: hidden; }
+
+/* All portraits stacked in one spot. 98% x 98% + object-fit: contain is the
+   exact box the camera fits the flattened plane to (MARGIN in the JSX), and
+   unlike max-width/height it also scales UP on large screens. */
+.vp3-real {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: 98%;
+    height: 98%;
+    object-fit: contain;
+    opacity: 0;
+    pointer-events: none;
+    user-select: none;
+}
+.vp3-real.is-in { opacity: 1; }
+
+/* Character pills: which one is up, a progress bar to the next, click to
+   jump. Bottom-right, clear of the character's feet; hidden on narrow screens where the docked
+   card sits there (tapping the character still advances). */
+.vp3-pills {
+    position: absolute;
+    right: 96px; /* the voice assistant's mic orb sits in the corner */
+    bottom: 24px;
+    display: flex;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--surface) 62%, transparent);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    border: 1px solid color-mix(in srgb, var(--line-strong) 70%, transparent);
+    z-index: 4;
+}
+
+.vp3-pill {
+    position: relative;
+    width: 10px;
+    height: 10px;
+    padding: 0;
+    border: none;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--text) 22%, transparent);
+    cursor: pointer;
+    overflow: hidden;
+    transition: width 0.35s cubic-bezier(0.16, 1, 0.3, 1), background 0.2s;
+}
+.vp3-pill:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 40%, transparent); }
+.vp3-pill:disabled { cursor: default; }
+.vp3-pill:focus-visible { outline: none; box-shadow: var(--focus); }
+.vp3-pill.is-active { width: 40px; background: color-mix(in srgb, var(--accent) 28%, transparent); }
+
+.vp3-pill-fill {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--accent);
+    transform-origin: left center;
+    animation: vp3PillFill linear forwards;
+}
+@keyframes vp3PillFill {
+    from { transform: scaleX(0); }
+    to   { transform: scaleX(1); }
+}
+
+@media (max-width: 920px) {
+    .vp3-pills { display: none; }
+}
