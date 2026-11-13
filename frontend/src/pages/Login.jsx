@@ -5,8 +5,9 @@ import { GoogleLogin } from '@react-oauth/google';
 import authService from '../services/authService';
 import { useAuth } from '../context/AuthContext';
 import { useMotion } from '../context/MotionContext';
-import VoxelPortrait from '../components/VoxelPortrait';
+import LoginHero from '../components/LoginHero';
 import ThemeToggle from '../components/ThemeToggle';
+import { CARD_REVEAL, CARD_ITEM, SweepLine, ReplayButton, osPrefersReducedMotion } from '../components/AuthChrome';
 import './Login.css';
 
 const GOOGLE_ENABLED = !!import.meta.env.VITE_GOOGLE_CLIENT_ID;
@@ -20,6 +21,10 @@ export default function Login() {
     // ask   -> "log in or sign up?" prompt, no form shown yet
     // form  -> the chosen form is revealed
     const [stage, setStage] = useState('build');
+    const [replay, setReplay] = useState(0); // bump to remount the hero and rerun its intro
+    const [cardKey, setCardKey] = useState(0); // bump to replay the form card's entrance
+    // No intro to replay when the OS asks for reduced motion (the hero renders static then).
+    const [osReduced] = useState(osPrefersReducedMotion);
 
     const [formData, setFormData] = useState({ email: '', password: '' });
     const [showPw, setShowPw] = useState(false);
@@ -63,13 +68,27 @@ export default function Login() {
         }
     };
 
+    // Replay reruns the hero AND the card entrance, once: the welcome card
+    // leaves and comes back after the new reveal; an open form card stays put
+    // (keeping anything typed) but replays its own entrance.
+    const replayIntro = () => {
+        setReplay((n) => n + 1);
+        setStage((st) => (st === 'ask' ? 'build' : st));
+        setCardKey((k) => k + 1);
+    };
+
     return (
         <div className="lr-root">
             {/* ── Full-screen voxel build, behind everything ── */}
-            <VoxelPortrait
+            <LoginHero
+                key={replay}
                 animate={enableMotion}
-                onComplete={() => setTimeout(() => setStage((s) => (s === 'build' ? 'ask' : s)), 650)}
+                onComplete={() => setTimeout(() => setStage((s) => (s === 'build' ? 'ask' : s)), 350)}
             />
+
+            {enableMotion && !osReduced && (
+                <ReplayButton onClick={replayIntro} />
+            )}
 
             <div className="lr-topbar">
                 <span className="lr-brand">StudentFrndly</span>
@@ -81,34 +100,28 @@ export default function Login() {
                 <p>Track each skill, watch it fade, and get told the day to practise it.</p>
             </div>
 
-            {/* ── She asks: log in, or sign up? Nothing else shows until you pick. ── */}
+            {/* ── Welcome card: appears once the first portrait has been revealed ── */}
             <AnimatePresence>
                 {stage === 'ask' && (
                     <motion.div
                         className="lr-ask"
-                        initial={{ opacity: 0, y: 22, scale: 0.92 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{ opacity: 0, y: -10, scale: 0.96, transition: { duration: 0.25 } }}
-                        transition={{ type: 'spring', stiffness: 260, damping: 20 }}
+                        initial="hidden"
+                        animate="show"
+                        exit={{ opacity: 0, y: -8, transition: { duration: 0.22 } }}
                     >
-                        <motion.div
-                            className="lr-ask-bubble"
-                            animate={enableMotion ? { y: [0, -6, 0] } : {}}
-                            transition={{ duration: 3.2, repeat: Infinity, ease: 'easeInOut' }}
-                        >
-                            <div className="lr-ask-who">
-                                <span className="lr-ask-avatar" aria-hidden="true">✦</span>
-                                <span className="lr-ask-name">StudentFrndly</span>
-                            </div>
-                            <p>Hey — log in, or make an account?</p>
-                            <div className="lr-ask-actions">
-                                <button type="button" className="lr-ask-btn lr-ask-btn--primary" onClick={() => setStage('form')}>
-                                    Log in
-                                </button>
-                                <button type="button" className="lr-ask-btn" onClick={() => navigate('/signup')}>
-                                    Sign up
-                                </button>
-                            </div>
+                        <motion.div className="lr-welcome lr-glass" variants={CARD_REVEAL}>
+                            <SweepLine />
+                            {[
+                                <span key="brand" className="lr-welcome-brand">StudentFrndly</span>,
+                                <h1 key="h">Welcome in.</h1>,
+                                <p key="p">Log in to see what's fading, or start tracking your skills in a minute.</p>,
+                                <div key="a" className="lr-welcome-actions">
+                                    <button type="button" className="lr-ask-btn lr-ask-btn--primary" onClick={() => setStage('form')}>Log in</button>
+                                    <button type="button" className="lr-ask-btn" onClick={() => navigate('/signup')}>Create account</button>
+                                </div>,
+                            ].map((el) => (
+                                <motion.div key={el.key} variants={CARD_ITEM}>{el}</motion.div>
+                            ))}
                         </motion.div>
                     </motion.div>
                 )}
@@ -118,11 +131,13 @@ export default function Login() {
             {stage === 'form' && (
             <div className="lr-form-side">
                 <motion.div
-                    className="lr-card"
-                    initial={{ opacity: 0, y: 28 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.5, ease: 'easeOut' }}
+                    key={cardKey}
+                    className="lr-card lr-glass"
+                    initial="hidden"
+                    animate="show"
+                    variants={CARD_REVEAL}
                 >
+                    <SweepLine />
                     <div className="lr-card-head">
                         <h1>Welcome back</h1>
                         <p>Sign in to see what has faded since last time.</p>
@@ -139,7 +154,7 @@ export default function Login() {
                                 <GoogleLogin
                                     onSuccess={handleGoogleSuccess}
                                     onError={() => setError('Google sign-in failed')}
-                                    width="340" shape="rectangular"
+                                    width={String(Math.min(340, window.innerWidth - 96))} shape="rectangular"
                                     theme="filled_black" size="large"
                                     logo_alignment="center"
                                 />
