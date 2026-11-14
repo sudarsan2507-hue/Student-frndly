@@ -6,7 +6,10 @@ import api from '../services/api';
 import authService from '../services/authService';
 import { useAuth } from '../context/AuthContext';
 import { useMotion } from '../context/MotionContext';
-import StudyScene from '../components/StudyScene';
+import LoginHero from '../components/LoginHero';
+import ThemeToggle from '../components/ThemeToggle';
+import { CARD_REVEAL, CARD_ITEM, SweepLine, ReplayButton, osPrefersReducedMotion } from '../components/AuthChrome';
+import './Login.css';   // lr-* chrome (top bar, tagline, glass, sweep, replay, form controls)
 import './Signup.css';
 
 const GOOGLE_ENABLED = !!import.meta.env.VITE_GOOGLE_CLIENT_ID;
@@ -30,6 +33,13 @@ export default function Signup() {
     const [loading, setLoading] = useState(false);
     const [success, setSuccess] = useState('');
     const [error, setError] = useState('');
+    // Card waits for the hero's first reveal, like Login's welcome card.
+    const [cardIn, setCardIn] = useState(false);
+    const [replay, setReplay] = useState(0);
+    const [cardKey, setCardKey] = useState(0);
+    const [osReduced] = useState(osPrefersReducedMotion);
+    // Replay reruns the hero and the card's entrance once; step and input are kept.
+    const replayIntro = () => { setReplay((n) => n + 1); setCardKey((k) => k + 1); };
 
     const next = () => { setDir(1); setStep(2); setError(''); };
     const back = () => { setDir(-1); setStep(1); setError(''); };
@@ -84,42 +94,42 @@ export default function Signup() {
 
     return (
         <div className="sg-root">
-            <div className="lr-blobs" aria-hidden>
-                <div className="blob blob--purple" />
-                <div className="blob blob--teal" />
-                <div className="blob blob--pink" />
+            {/* ── Full-screen character hero, shared with Login ── */}
+            <LoginHero
+                key={replay}
+                animate={enableMotion}
+                onComplete={() => setTimeout(() => setCardIn(true), 350)}
+            />
+
+            {enableMotion && !osReduced && <ReplayButton onClick={replayIntro} />}
+
+            <div className="lr-topbar">
+                <Link to="/login" className="lr-brand sg-brand-link">StudentFrndly</Link>
+                <ThemeToggle />
             </div>
 
-            {/* ── Left panel: illustration ── */}
-            <div className="sg-left">
-                <div className="sg-scene">
-                    <AnimatePresence mode="wait">
-                        <motion.div
-                            key={accountType}
-                            initial={{ opacity: 0, scale: 0.85, y: 16 }}
-                            animate={{ opacity: 1, scale: 1, y: 0 }}
-                            exit={{ opacity: 0, scale: 0.85, y: -16 }}
-                            transition={{ duration: 0.42, ease: 'easeOut' }}
-                            className="sg-illustration"
-                        >
-                            <StudyScene animate={enableMotion} />
-                        </motion.div>
-                    </AnimatePresence>
-                </div>
-
-                <div className="sg-left-footer">
-                    <p className="sg-mode-label">
-                        {accountType === 'individual' ? 'Student or self-learner' : 'Company or organisation'}
-                    </p>
-                    <Link to="/login" className="sg-back-home">Back to login</Link>
-                </div>
+            <div className="lr-tagline">
+                <h2>Start keeping score on what you learn.</h2>
+                <p>Add a skill, take a two-minute test, and see the day it starts to fade.</p>
             </div>
 
-            {/* ── Right panel: steps ── */}
-            <div className="sg-right">
+            {/* ── Signup card: glass, revealed once the first character is in ── */}
+            <div className="sg-side">
+              {cardIn && (
+                <motion.div
+                    key={cardKey}
+                    className="sg-card lr-glass"
+                    initial="hidden"
+                    animate="show"
+                    variants={CARD_REVEAL}
+                    layout
+                    transition={{ layout: { duration: 0.35, ease: [0.16, 1, 0.3, 1] } }}
+                >
+                <SweepLine />
+                <motion.div variants={CARD_ITEM}>
                 <AnimatePresence mode="wait" custom={dir}>
                     {success ? (
-                        <motion.div key="success" className="sg-card sg-success-card"
+                        <motion.div key="success" className="sg-step sg-success-card"
                             initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }}>
                             <div className="sg-success-icon">{accountType === 'company' ? '⏳' : '✓'}</div>
                             <h2>{accountType === 'company' ? 'Request sent' : 'Account created'}</h2>
@@ -130,7 +140,7 @@ export default function Signup() {
 
                     ) : step === 1 ? (
                         /* ── Step 1: Account type ── */
-                        <motion.div key="s1" className="sg-card" custom={dir}
+                        <motion.div key="s1" className="sg-step" custom={dir}
                             variants={slide} initial="enter" animate="center" exit="exit">
                             <h1 className="sg-heading">Who is this for?</h1>
                             <p className="sg-sub">Individuals get access straight away. Company accounts are reviewed first.</p>
@@ -173,7 +183,7 @@ export default function Signup() {
 
                     ) : (
                         /* ── Step 2: Registration form ── */
-                        <motion.div key="s2" className="sg-card" custom={dir}
+                        <motion.div key="s2" className="sg-step" custom={dir}
                             variants={slide} initial="enter" animate="center" exit="exit">
                             <button className="sg-back" onClick={back}>Back</button>
 
@@ -190,7 +200,7 @@ export default function Signup() {
                                 <div className="lr-google" style={{ marginBottom: 16 }}>
                                     <GoogleLogin onSuccess={handleGoogleSuccess}
                                         onError={() => setError('Google sign-up failed')}
-                                        width="360" shape="rectangular" theme="filled_black"
+                                        width={String(Math.min(360, window.innerWidth - 96))} shape="rectangular" theme="filled_black"
                                         size="large" text="signup_with" logo_alignment="center" />
                                 </div>
                             ) : (
@@ -233,7 +243,7 @@ export default function Signup() {
                                 <div className="lr-field lr-field--pw">
                                     <span className="lr-field-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg></span>
                                     <input type={showPw ? 'text' : 'password'} name="password"
-                                        placeholder="Password (at least 6 characters)"
+                                        placeholder="Password (6+ characters)"
                                         value={formData.password} onChange={handleChange} required />
                                     <button type="button" className="lr-eye" onClick={() => setShowPw(p => !p)}>
                                         {showPw ? <EyeOff /> : <Eye />}
@@ -261,6 +271,9 @@ export default function Signup() {
                         </motion.div>
                     )}
                 </AnimatePresence>
+                </motion.div>
+                </motion.div>
+              )}
             </div>
         </div>
     );

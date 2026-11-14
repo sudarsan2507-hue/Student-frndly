@@ -1,85 +1,42 @@
-/* Signup — same ink surface and card as Login.css; shares the lr-* form controls */
+/* Signup: same full-screen character hero (LoginHero) and lr-* chrome as
+   Login (Login.css is imported by Signup.jsx too). The steps live in one
+   glass card docked right; on narrow screens it docks to the bottom. */
 
 .sg-root {
   position: relative;
-  display: grid;
-  grid-template-columns: 1.05fr 0.95fr;
   min-height: 100dvh;
   overflow: hidden;
   background: var(--paper);
   color: var(--text);
 }
 
-/* ── Left panel: a white panel holding the illustration, matching Login ── */
-.sg-left { position: relative; z-index: 1; overflow: hidden; min-height: 100dvh; }
+.sg-brand-link { text-decoration: none; }
 
-.sg-left::before {
-  content: '';
-  position: absolute;
-  inset: 20px;
-  background: var(--surface);
-  border-radius: var(--r-lg);
-  box-shadow: var(--shadow-1);
-  z-index: -1;
-}
-
-.sg-scene {
-  position: absolute;
-  inset: 0;
+.sg-side {
+  position: relative;
+  z-index: 2;
+  min-height: 100dvh;
   display: flex;
   align-items: center;
-  justify-content: center;
-  padding: 0 24px 150px;
+  justify-content: flex-end;
+  padding: 40px 8vw;
+  pointer-events: none; /* only the card is interactive; clicks elsewhere reach the hero */
 }
-
-.sg-illustration { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
-
-.sg-svg {
-  width: min(400px, 44vw);
-  height: auto;
-  aspect-ratio: 1 / 1;
-  display: block;
-  overflow: hidden;
-}
-
-.sg-left-footer {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 16px 40px 40px;
-}
-
-.sg-mode-label {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--accent);
-  background: var(--accent-soft);
-  padding: 6px 14px;
-  border-radius: 999px;
-}
-
-.sg-back-home { font-size: 13.5px; font-weight: 500; color: var(--text-2); text-decoration: none; transition: color 0.15s; }
-.sg-back-home:hover { color: var(--text); }
-
-/* ── Right panel ────────────────────────────────────────── */
-.sg-right { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; padding: 40px 48px; }
 
 .sg-card {
+  pointer-events: auto;
+  position: relative;
+  overflow: hidden;
   width: 100%;
   max-width: 420px;
-  background: var(--surface);
   color: var(--text);
   border-radius: var(--r-lg);
-  padding: 32px 30px 28px;
-  box-shadow: var(--shadow-2);
+  padding: 30px 28px 26px;
 }
 
-.sg-heading { font-size: 24px; font-weight: 600; color: var(--text); margin-bottom: 6px; }
+.sg-step { position: relative; }
+
+.sg-heading { font-family: var(--font-display); font-size: 28px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.1; color: var(--text); margin-bottom: 8px; }
 .sg-sub { font-size: 14px; color: var(--text-2); margin-bottom: 20px; line-height: 1.5; }
 
 /* ── Type selection ─────────────────────────────────────── */
@@ -95,7 +52,7 @@
   align-items: flex-start;
   gap: 3px;
   padding: 14px 28px 12px 14px;
-  background: var(--surface);
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   cursor: pointer;
@@ -104,6 +61,8 @@
   text-align: left;
 }
 .sg-type-btn:hover { border-color: var(--line-strong); }
+.sg-type-btn:active { transform: scale(0.98); }
+.sg-type-btn:focus-visible { outline: none; box-shadow: var(--focus); }
 .sg-type-btn--on { border-color: var(--accent); background: var(--accent-soft); }
 .sg-type-btn--on-company { border-color: var(--cta); background: var(--cta-soft); }
 
@@ -219,21 +178,17 @@
 }
 .sg-goto:hover { background: var(--cta-hover); }
 
-/* ── Character animation classes are defined in Login.css (global) ── */
-
 /* ── Responsive ─────────────────────────────────────────── */
-@media (max-width: 900px) {
-  .sg-root { grid-template-columns: 1fr; grid-template-rows: 340px 1fr; }
-  .sg-left { min-height: 340px; }
-  .sg-scene { padding-bottom: 78px; }
-  .sg-illustration { transform: translateY(-8px); }
-  .sg-svg { width: min(230px, 60vw); height: auto; }
-  .sg-left-footer { padding: 8px 20px 16px; }
-  .sg-right { padding: 24px 16px 40px; }
-  .sg-card { max-width: 100%; padding: 26px 20px 22px; }
+@media (max-width: 920px) {
+  .sg-side { justify-content: center; align-items: flex-end; padding: 40px 16px 88px; } /* 88px: room for the mic orb */
+  /* never taller than the space under the tagline; scrolls inside if it must */
+  .sg-card { max-width: 100%; padding: 24px 20px 20px; max-height: calc(100dvh - 222px); overflow-y: auto; }
   .sg-type-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
 }
 
+/* Phones: keep the two account types side by side (stacking them made the
+   card cover the whole character); let their small text wrap instead. */
 @media (max-width: 480px) {
-  .sg-type-grid { grid-template-columns: 1fr; }
+  .sg-type-btn { padding: 12px 30px 10px 12px; }
+  .sg-type-btn span, .sg-type-btn em { white-space: normal; padding-left: 0; }
 }
