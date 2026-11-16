@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import QuickTest from '../components/QuickTest';
 import TestResults from '../components/TestResults';
 import { Sparkline } from '../components/DecayChart';
@@ -36,6 +36,18 @@ const SkillList = () => {
     useEffect(() => {
         loadSkills();
     }, []);
+
+    // "Test" from a skill's detail page (and the voice assistant's "test me on
+    // X") arrive here with { startTestSkillId }: open that test once the list
+    // has loaded, then clear the state so a refresh doesn't reopen it.
+    const location = useLocation();
+    const startTestSkillId = location.state?.startTestSkillId;
+    useEffect(() => {
+        if (!startTestSkillId || !skills.length) return;
+        const skill = skills.find((s) => s.id === startTestSkillId);
+        if (skill) setActiveTest(skill);
+        navigate(location.pathname, { replace: true, state: null });
+    }, [startTestSkillId, skills]); // eslint-disable-line react-hooks/exhaustive-deps
 
     useEffect(() => {
         // Prefetch predictions for today's focus skills to surface urgency
