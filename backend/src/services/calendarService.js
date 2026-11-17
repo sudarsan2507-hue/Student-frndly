@@ -18,20 +18,21 @@ class CalendarService {
                 type: event.type,
                 skillId: event.skillId,
                 status: event.status,
-                color: event.type === 'scheduled' ? '#60a5fa' : '#34d399'
             };
         });
 
-        const normalizedTests = tests.map(test => {
+        // Only finished tests: opening a test creates a row, and an abandoned
+        // one used to show up here as a "0%" result. `accuracy` is the 0-100
+        // percentage; `score` is the raw count of correct answers.
+        const normalizedTests = tests.filter(test => test.completedAt).map(test => {
             const skill = skillMap.get(test.skillId);
             return {
                 id: test.id,
-                title: `${skill ? skill.name : 'Unknown'} Test`,
-                date: test.completedAt || test.createdAt,
+                title: `${skill ? skill.name : test.skillName || 'Unknown'} test`,
+                date: test.completedAt,
                 type: 'test',
                 skillId: test.skillId,
-                score: test.score,
-                color: '#a78bfa'
+                accuracy: test.accuracy == null ? null : Math.round(Number(test.accuracy)),
             };
         });
 
