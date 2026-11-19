@@ -121,7 +121,7 @@ const PersonalNotes = ({ selectedDate }) => {
                         className="add-note-btn"
                         onClick={() => setIsAdding(true)}
                     >
-                        + Add Note
+                        Add note
                     </button>
                 )}
             </div>
@@ -129,7 +129,7 @@ const PersonalNotes = ({ selectedDate }) => {
             {error && <div className="error-message">{error}</div>}
 
             {loading ? (
-                <div className="notes-loading">Loading notes...</div>
+                <div className="notes-loading">Loading notes</div>
             ) : (
                 <>
                     {/* Add Note Form */}
@@ -151,7 +151,7 @@ const PersonalNotes = ({ selectedDate }) => {
                                     Cancel
                                 </button>
                                 <button type="submit" disabled={submitting}>
-                                    {submitting ? 'Saving...' : 'Save Note'}
+                                    {submitting ? 'Saving' : 'Save note'}
                                 </button>
                             </div>
                         </form>
@@ -161,9 +161,9 @@ const PersonalNotes = ({ selectedDate }) => {
                     <div className="notes-list">
                         {notes.length === 0 ? (
                             <div className="notes-empty-state">
-                                <p>No notes for this date</p>
+                                <p>No notes for this day yet</p>
                                 <p className="empty-state-hint">
-                                    Click "Add Note" to create one
+                                    Write down what you covered, or what to practise next.
                                 </p>
                             </div>
                         ) : (
@@ -185,7 +185,7 @@ const PersonalNotes = ({ selectedDate }) => {
                                                     onClick={() => handleEditNote(note.id)}
                                                     disabled={submitting}
                                                 >
-                                                    {submitting ? 'Saving...' : 'Save'}
+                                                    {submitting ? 'Saving' : 'Save'}
                                                 </button>
                                             </div>
                                         </div>
