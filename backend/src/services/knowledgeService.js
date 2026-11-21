@@ -45,43 +45,27 @@ class KnowledgeService {
                 ? tests.reduce((sum, t) => sum + (Number(t.accuracy) || 0), 0) / tests.length
                 : 0;
 
-            let retentionStatus = 'Stable';
-            let decayExplanation = 'Regular practice is maintaining this skill.';
-            let statusColor = '#10b981'; // Green
-
+            // The band (Strong / Fading / At risk) is derived from currentStrength
+            // on the client with the shared thresholds, so it can't disagree with
+            // other pages. This only explains WHY, in the skill's own numbers.
             const decayMultiplier = Number(skill.adaptiveDecayMultiplier) || 1.0;
             const halfLife = Number(skill.halfLife) || 7;
-            const daysSince = Number(skill.daysSinceLastPractice) || 0;
-
-            // 1. Performance factor
-            if (decayMultiplier < 0.8) {
-                decayExplanation = 'Broad retention. Decay slowed by excellent test performance.';
-                retentionStatus = 'Strong';
-                statusColor = '#10b981';
-            } else if (decayMultiplier > 1.2) {
-                decayExplanation = 'Retention struggling. Decay accelerated by recent low scores.';
-                retentionStatus = 'Critical';
-                statusColor = '#ef4444';
-            }
-
-            // 2. Inactivity factor
-            if (daysSince > halfLife * 2) {
-                retentionStatus = 'Fading';
-                decayExplanation = 'Fading due to inactivity. Has not been practiced recently.';
-                statusColor = '#f59e0b';
-            } else if (daysSince > halfLife && retentionStatus === 'Strong') {
-                retentionStatus = 'Stable';
-                decayExplanation = 'Good retention, but starting to fade due to recent inactivity.';
-                statusColor = '#10b981';
-            }
+            const daysSince = Math.floor(Number(skill.daysSinceLastPractice) || 0); // whole days for display
+            const why = [];
+            if (daysSince > halfLife * 2) why.push(`Not practised for ${daysSince} days, more than twice its ${halfLife}-day half-life.`);
+            else if (daysSince > halfLife) why.push(`Last practised ${daysSince} days ago, past its ${halfLife}-day half-life.`);
+            else why.push(daysSince === 0 ? 'Practised today.' : `Practised ${daysSince} day${daysSince === 1 ? '' : 's'} ago, within its ${halfLife}-day half-life.`);
+            if (decayMultiplier < 0.8) why.push('Strong test results are slowing its decay.');
+            else if (decayMultiplier > 1.2) why.push('Recent low test scores are speeding up its decay.');
+            else if (tests.length) why.push(`Average of the last ${tests.length} test${tests.length === 1 ? '' : 's'}: ${Math.round(avgAccuracy)}% correct.`);
+            else why.push('No tests yet; a quick test measures it properly.');
+            const decayExplanation = why.join(' ');
 
             return {
                 ...skill,
                 recentTests: tests,
                 avgTestAccuracy: Math.round(avgAccuracy),
-                retentionStatus,
                 decayExplanation,
-                statusColor,
                 totalTests: tests.length
             };
         }).filter(Boolean);
@@ -96,7 +80,7 @@ class KnowledgeService {
                     / enrichedSkills.length
                 )
                 : 0,
-            skillsNeedingAttention: enrichedSkills.filter(s => (Number(s.currentStrength) || 0) < 60).length,
+            skillsNeedingAttention: enrichedSkills.filter(s => (Number(s.currentStrength) || 0) < 40).length, // AT_RISK, same as the frontend bands
             skillsStrong: enrichedSkills.filter(s => (Number(s.currentStrength) || 0) >= 70).length
         };
 
