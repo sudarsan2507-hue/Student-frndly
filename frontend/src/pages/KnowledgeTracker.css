@@ -5,7 +5,7 @@
     gap: 28px;
 }
 
-.kt-head h1 { font-size: clamp(26px, 3vw, 34px); font-weight: 600; letter-spacing: -0.025em; color: var(--text); }
+.kt-head h1 { font-family: var(--font-display); font-size: clamp(26px, 3vw, 34px); font-weight: 700; letter-spacing: -0.025em; line-height: 1.1; color: var(--text); }
 .kt-head p { margin-top: 6px; font-size: 15px; color: var(--text-2); }
 
 /* Header stats — hairline strip, matches Dashboard */
@@ -51,7 +51,16 @@
 .insight-category { font-size: 12px; color: var(--text-2); background: var(--surface-2); border-radius: var(--r-sm); padding: 2px 8px; }
 
 .status-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
-.status-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.status-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; background: currentColor; }
+
+/* Band colours: the shared retention tokens, via bandOf() in decayCalculations.js */
+.kt-band--strong { color: var(--strong); }
+.kt-band--fading { color: var(--fading); }
+.kt-band--weak { color: var(--weak); }
+.strength-fill.kt-band--strong, .history-bar.kt-band--strong { background: var(--strong); }
+.strength-fill.kt-band--fading, .history-bar.kt-band--fading { background: var(--fading); }
+.strength-fill.kt-band--weak, .history-bar.kt-band--weak { background: var(--weak); }
+.kt-tests-row { margin-top: 12px; }
 
 .insight-body { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
 
@@ -68,8 +77,13 @@
 .test-history-empty { font-size: 12px; color: var(--text-3); }
 
 .explanation-column { padding-left: 24px; border-left: 1px solid var(--line); }
-.explanation-title { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-3); margin-bottom: 6px; }
-.explanation-text { font-size: 13.5px; line-height: 1.5; color: var(--text-2); }
+.explanation-column { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.explanation-text { font-size: 14px; line-height: 1.55; color: var(--text-2); max-width: 46ch; }
+.kt-open { font-size: 13.5px; font-weight: 600; color: var(--accent); text-decoration: none; }
+.kt-open:hover { text-decoration: underline; text-underline-offset: 3px; }
+.kt-open:focus-visible { outline: none; box-shadow: var(--focus); border-radius: 4px; }
+.kt-skel { display: grid; gap: 12px; }
+.kt-skel .sk { height: 150px; border-radius: var(--r-lg); }
 
 /* Loading / error / empty */
 .knowledge-loading, .knowledge-error, .knowledge-empty {
@@ -83,7 +97,9 @@
     color: var(--text-2);
 }
 .knowledge-loading-subtext { margin-top: 4px; color: var(--text-3); font-size: 13px; }
-.knowledge-empty h3 { font-size: 18px; font-weight: 600; color: var(--text); }
+.knowledge-empty h3 { font-family: var(--font-display); font-size: 20px; font-weight: 600; color: var(--text); }
+.knowledge-empty p { max-width: 44ch; }
+.knowledge-empty .btn { margin-top: 6px; }
 
 @media (max-width: 700px) {
     .kt-stats { grid-template-columns: repeat(3, 1fr); }

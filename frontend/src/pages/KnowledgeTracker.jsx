@@ -1,6 +1,11 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import knowledgeService from '../services/knowledgeService';
+import { bandOf, bandLabel, AT_RISK, MASTERED } from '../utils/decayCalculations';
 import './KnowledgeTracker.css';
+
+// Test-result bars: accuracy is data, so it uses the data colours (via CSS classes).
+const accuracyBand = (a) => (a >= 80 ? 'strong' : a >= 50 ? 'fading' : 'weak');
 
 const KnowledgeTracker = () => {
     const [data, setData] = useState(null);
@@ -34,9 +39,9 @@ const KnowledgeTracker = () => {
             setData(overviewData);
         } catch (err) {
             if (err.code === 'ECONNABORTED') {
-                setError('Knowledge analysis timed out. Please retry.');
+                setError('Loading your skills took too long. Try again.');
             } else {
-                setError(err.response?.data?.message || err.message || 'Failed to load knowledge data');
+                setError(err.response?.data?.message || "Couldn't load your skills. Try again.");
             }
         } finally {
             clearTimeout(slowLoadingTimer);
@@ -45,22 +50,18 @@ const KnowledgeTracker = () => {
         }
     };
 
-    const getStrengthColor = (strength) => {
-        if (strength >= 70) return '#10b981';
-        if (strength >= 40) return '#f59e0b';
-        return '#ef4444';
-    };
-
     if (loading) {
         return (
-            <div className="knowledge-loading">
-                <div className="spinner"></div>
-                <p>Analyzing learning patterns...</p>
+            <div className="knowledge-page" aria-busy="true">
+                <header className="kt-head">
+                    <h1>Knowledge</h1>
+                    <p>How well each skill is holding up, and why.</p>
+                </header>
+                <div className="kt-skel"><div className="sk" /><div className="sk" /><div className="sk" /></div>
                 {isSlowLoading && (
-                    <>
-                        <p className="knowledge-loading-subtext">This is taking longer than usual.</p>
-                        <button onClick={loadData} className="retry-btn">Retry now</button>
-                    </>
+                    <p className="knowledge-loading-subtext">
+                        This is taking longer than usual. <button onClick={loadData} className="retry-btn">Try again</button>
+                    </p>
                 )}
             </div>
         );
@@ -70,7 +71,7 @@ const KnowledgeTracker = () => {
         return (
             <div className="knowledge-error">
                 <p>{error}</p>
-                <button onClick={loadData} className="retry-btn">Retry</button>
+                <button onClick={loadData} className="retry-btn">Try again</button>
             </div>
         );
     }
@@ -78,19 +79,23 @@ const KnowledgeTracker = () => {
     if (!data || !data.skills || data.skills.length === 0) {
         return (
             <div className="knowledge-empty">
-                <h3>No Map Available Yet</h3>
-                <p>Start learning skills to generate your knowledge graph.</p>
+                <h3>No skills yet</h3>
+                <p>Add a skill and take a quick test. This page then shows how well it's holding up.</p>
+                <Link to="/skills" className="btn btn-primary">Add a skill</Link>
             </div>
         );
     }
 
     const { skills, stats } = data;
+    // Counts from the shared bands, so they match the Dashboard and Skills pages.
+    const atRisk = skills.filter((s) => s.currentStrength < AT_RISK).length;
+    const strong = skills.filter((s) => s.currentStrength >= MASTERED).length;
 
     return (
         <div className="knowledge-page">
             <header className="kt-head">
                 <h1>Knowledge</h1>
-                <p>How well your understanding is holding up, skill by skill.</p>
+                <p>How well each skill is holding up, and why.</p>
             </header>
 
             {/* Header Stats */}
@@ -100,62 +105,54 @@ const KnowledgeTracker = () => {
                     <dd>{stats.averageStrength}<small>%</small></dd>
                 </div>
                 <div>
-                    <dt>Mastered</dt>
-                    <dd>{stats.skillsStrong}</dd>
+                    <dt>Strong</dt>
+                    <dd>{strong}</dd>
                 </div>
-                <div className={stats.skillsNeedingAttention ? 'is-weak' : ''}>
-                    <dt>Needs attention</dt>
-                    <dd>{stats.skillsNeedingAttention}</dd>
+                <div className={atRisk ? 'is-weak' : ''}>
+                    <dt>At risk</dt>
+                    <dd>{atRisk}</dd>
                 </div>
             </dl>
 
-            {/* Insight Cards */}
             <div className="insights-container">
                 <h2 className="kt-section-title">Skill by skill</h2>
 
-                {skills.map(skill => (
+                {skills.map(skill => {
+                    const band = bandOf(skill.currentStrength);
+                    return (
                     <div key={skill.id} className="insight-card">
                         <div className="insight-header">
                             <div className="insight-title">
                                 <h3>{skill.name}</h3>
                                 <span className="insight-category">{skill.category}</span>
                             </div>
-                            <div className="status-badge" style={{ color: skill.statusColor }}>
-                                <span className="status-dot" style={{ background: skill.statusColor }} />
-                                {skill.retentionStatus}
+                            <div className={`status-badge kt-band--${band}`}>
+                                <span className="status-dot" />
+                                {bandLabel[band]}
                             </div>
                         </div>
 
                         <div className="insight-body">
                             <div className="metric-column">
                                 <div className="metric-item">
-                                    <span className="metric-label">Current Strength</span>
-                                    <span className="metric-value" style={{ color: getStrengthColor(skill.currentStrength) }}>
-                                        {skill.currentStrength}%
+                                    <span className="metric-label">Current strength</span>
+                                    <span className={`metric-value kt-band--${band}`}>
+                                        {Math.round(skill.currentStrength)}%
                                     </span>
                                 </div>
                                 <div className="strength-bar-mini">
-                                    <div
-                                        className="strength-fill"
-                                        style={{
-                                            width: `${skill.currentStrength}%`,
-                                            background: getStrengthColor(skill.currentStrength)
-                                        }}
-                                    />
+                                    <div className={`strength-fill kt-band--${band}`} style={{ width: `${skill.currentStrength}%` }} />
                                 </div>
 
-                                <div className="metric-item" style={{ marginTop: '12px' }}>
-                                    <span className="metric-label">Test Performance</span>
+                                <div className="metric-item kt-tests-row">
+                                    <span className="metric-label">Recent tests</span>
                                     <div className="test-history-mini">
                                         {skill.recentTests && skill.recentTests.slice().reverse().map((test, i) => (
                                             <div
                                                 key={i}
-                                                className="history-bar"
-                                                title={`Score: ${test.accuracy}%`}
-                                                style={{
-                                                    height: `${Math.max(20, test.accuracy)}%`,
-                                                    backgroundColor: test.accuracy >= 80 ? '#10b981' : test.accuracy >= 50 ? '#f59e0b' : '#ef4444'
-                                                }}
+                                                className={`history-bar kt-band--${accuracyBand(test.accuracy)}`}
+                                                title={`${Math.round(test.accuracy)}% correct`}
+                                                style={{ height: `${Math.max(20, test.accuracy)}%` }}
                                             />
                                         ))}
                                         {(!skill.recentTests || skill.recentTests.length === 0) && <span className="test-history-empty">No tests yet</span>}
@@ -164,14 +161,13 @@ const KnowledgeTracker = () => {
                             </div>
 
                             <div className="explanation-column">
-                                <div className="explanation-title">Insight</div>
-                                <div className="explanation-text">
-                                    {skill.decayExplanation}
-                                </div>
+                                <p className="explanation-text">{skill.decayExplanation}</p>
+                                <Link to={`/skills/${skill.id}`} className="kt-open">See its decay curve</Link>
                             </div>
                         </div>
                     </div>
-                ))}
+                    );
+                })}
             </div>
         </div>
     );
