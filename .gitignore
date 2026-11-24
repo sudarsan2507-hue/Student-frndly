@@ -34,3 +34,6 @@ backend/data/*.json
 # a build on a clean checkout (Vercel) fails to resolve those imports
 # without them actually being in the repo.
 /Reference/
+
+# Per-user assistant dossiers (private user data, generated at runtime)
+backend/data/dossiers/

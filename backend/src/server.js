@@ -12,6 +12,8 @@ import CalendarService from './services/calendarService.js';
 import KnowledgeService from './services/knowledgeService.js';
 import AdminService from './services/adminService.js';
 import MLService from './services/mlService.js';
+import UserDossierService from './services/userDossierService.js';
+import AssistantService from './services/assistantService.js';
 
 import AuthController from './controllers/authController.js';
 import SkillController from './controllers/skillController.js';
@@ -31,6 +33,7 @@ import createAdminRoutes from './routes/adminRoutes.js';
 import createMessageRoutes from './routes/messageRoutes.js';
 import { createRetentionRoutes } from './routes/retentionRoutes.js';
 import createMLRoutes from './routes/mlRoutes.js';
+import createAssistantRoutes from './routes/assistantRoutes.js';
 
 import createAuthMiddleware from './middleware/authMiddleware.js';
 import errorHandler from './middleware/errorHandler.js';
@@ -67,6 +70,8 @@ const calendarService = new CalendarService(storage);
 const knowledgeService = new KnowledgeService(storage, skillService, quickTestService);
 const adminService = new AdminService(storage, skillService);
 const mlService = new MLService(storage, skillService);
+const dossierService = new UserDossierService(storage, skillService);
+const assistantService = new AssistantService(dossierService);
 
 // Controllers
 const authController = new AuthController(authService);
@@ -98,6 +103,7 @@ app.use('/api/admin', createAdminRoutes(adminController, authMiddleware));
 app.use('/api/messages', createMessageRoutes(storage, authMiddleware));
 app.use('/api/retention', createRetentionRoutes(storage, authMiddleware));
 app.use('/api/ml', createMLRoutes(mlService, storage, authMiddleware));
+app.use('/api/assistant', createAssistantRoutes(assistantService, authMiddleware));
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok', storage: 'SQLite' }));
 app.use(errorHandler);
