@@ -17,6 +17,7 @@ import { MotionProvider } from './context/MotionContext';
 import { ThemeProvider } from './context/ThemeContext';
 import DashboardLayout from './components/DashboardLayout';
 import authService from './services/authService';
+import VoiceAssistant from './components/VoiceAssistant';
 import './App.css';
 
 /** Guard: admin-only — role read from JWT payload, NOT from mutable localStorage */
@@ -64,6 +65,7 @@ function App() {
                         <Route path="/" element={<Navigate to="/dashboard" replace />} />
                         <Route path="*" element={<Navigate to="/dashboard" replace />} />
                     </Routes>
+                    <VoiceAssistant />
                 </MotionProvider>
             </AuthProvider>
             </ThemeProvider>

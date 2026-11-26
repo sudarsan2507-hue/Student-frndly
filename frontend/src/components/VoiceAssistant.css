@@ -1,0 +1,187 @@
+/* Voice assistant: mic orb + panel, fixed bottom-right on every page.
+   The orb's ring is driven by --lvl (0..1, live mic loudness) written from
+   JS each frame while listening, so it visibly "hears" the user. */
+
+.va-root {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 1000; /* above modals (quick test), so you can still talk during them */
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+  pointer-events: none;
+}
+.va-root > * { pointer-events: auto; }
+
+/* Logged-in phones: sit above the fixed bottom tab bar (Sidebar.css) */
+@media (max-width: 900px) {
+  .va-root--app { bottom: calc(78px + env(safe-area-inset-bottom)); right: 14px; }
+}
+
+/* ── Orb ─────────────────────────────────────────────────── */
+.va-orb {
+  --lvl: 0;
+  position: relative;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: none;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  color: var(--text-on-ink);
+  background: var(--ink);
+  box-shadow: var(--shadow-2);
+  transition: background 0.2s, transform 0.12s;
+}
+.va-orb:hover { background: var(--ink-2); }
+.va-orb:active { transform: scale(0.96); }
+.va-orb:focus-visible { outline: none; box-shadow: var(--focus), var(--shadow-2); }
+
+.va-orb-ring {
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  opacity: 0;
+  transform: scale(1);
+  pointer-events: none;
+}
+.va-orb--listening { background: var(--accent); }
+.va-orb--listening .va-orb-ring {
+  opacity: calc(0.35 + var(--lvl) * 0.65);
+  transform: scale(calc(1 + var(--lvl) * 0.45));
+  transition: transform 0.06s linear, opacity 0.06s linear;
+}
+.va-orb--speaking .va-orb-ring { opacity: 0.5; animation: vaSpeak 1.1s ease-in-out infinite alternate; }
+@keyframes vaSpeak { from { transform: scale(1); } to { transform: scale(1.18); } }
+
+.va-orb-dots { display: flex; gap: 4px; }
+.va-orb-dots i {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: currentColor;
+  animation: vaDot 0.9s ease-in-out infinite;
+}
+.va-orb-dots i:nth-child(2) { animation-delay: 0.15s; }
+.va-orb-dots i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes vaDot { 0%, 100% { opacity: 0.35; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-3px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .va-orb--speaking .va-orb-ring, .va-orb-dots i { animation: none; }
+  .va-orb--listening .va-orb-ring { transform: scale(1.12); opacity: 0.8; }
+}
+
+/* ── Panel ───────────────────────────────────────────────── */
+.va-panel {
+  width: min(360px, calc(100vw - 28px));
+  max-height: min(480px, 62vh);
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid color-mix(in srgb, var(--line-strong) 70%, transparent);
+  box-shadow: var(--shadow-2);
+  color: var(--text);
+  transform-origin: bottom right;
+  overflow: hidden;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .va-panel { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
+.va-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 10px 8px 18px;
+}
+.va-status { font-size: 13px; font-weight: 600; color: var(--text-2); }
+.va-head-actions { display: flex; gap: 2px; }
+.va-icon-btn {
+  width: 32px; height: 32px;
+  display: grid; place-items: center;
+  border: none; border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.va-icon-btn:hover { background: var(--surface-2); color: var(--text); }
+.va-icon-btn:focus-visible { outline: none; box-shadow: var(--focus); }
+
+.va-log {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px 18px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 72px;
+}
+.va-empty { font-size: 14px; line-height: 1.5; color: var(--text-3); }
+
+/* What you said: small, right-aligned. What it said: the display face. */
+.va-line { max-width: 92%; overflow-wrap: anywhere; }
+.va-line--user {
+  align-self: flex-end;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--text-2);
+  text-align: right;
+}
+.va-line--interim { color: var(--text-3); }
+.va-line--assistant {
+  align-self: flex-start;
+  font-family: var(--font-display);
+  font-size: 16.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.va-note {
+  margin: 0 18px 8px;
+  padding: 8px 12px;
+  border-radius: var(--r-sm);
+  font-size: 13px;
+  line-height: 1.4;
+  background: var(--fading-soft);
+  color: var(--text);
+}
+
+.va-form {
+  display: flex;
+  gap: 8px;
+  padding: 10px 10px 12px 14px;
+  border-top: 1px solid var(--line);
+}
+.va-input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+  outline: none;
+}
+.va-input::placeholder { color: var(--text-3); }
+.va-input:focus { border-color: var(--accent); box-shadow: var(--focus); }
+.va-send {
+  width: 40px;
+  border: none;
+  border-radius: var(--r-md);
+  background: var(--accent);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.va-send:disabled { opacity: 0.4; cursor: default; }
+.va-send:focus-visible { outline: none; box-shadow: var(--focus); }
