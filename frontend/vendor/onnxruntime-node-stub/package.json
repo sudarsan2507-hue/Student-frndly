@@ -1,0 +1,7 @@
+{
+  "name": "onnxruntime-node",
+  "version": "1.21.0",
+  "private": true,
+  "description": "Empty stand-in. The real package is Node-only (the browser build of @huggingface/transformers already ignores it) and its install script downloads native/CUDA binaries, which failed Vercel builds. See package.json overrides. onnxruntime-common 1.21.0, which the real package used to hoist and the browser build of transformers imports, is listed directly in ../../package.json.",
+  "main": "index.js"
+}
