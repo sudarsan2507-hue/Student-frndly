@@ -47,6 +47,9 @@ const SWEEP_S = 1.05;         // how long the reveal wave takes to travel top to
 const FLIP_S = 0.5;           // one tile's flip
 const REVEAL_S = SWEEP_S + 0.1 + FLIP_S;
 const HOLD_S = 7;
+const DRIFT_S = 1.8;          // squad: lineup -> floating bodies
+const SPREAD = 1.22;          // how far apart the floating bodies drift (x)
+const SPREAD_FIT = 1.32;      // widen the camera fit to keep the spread in frame
 const EMBER = new THREE.Color(1.0, 0.42, 0.12).multiplyScalar(3.4);
 
 const easeOutQuart = (p) => 1 - (1 - p) ** 4;
@@ -109,14 +112,52 @@ async function buildSet(portrait, cols) {
         }
     }
     const maxR = Math.max(...radial);
+
+    // Celestial portraits: tag each cube with its body (nearest centre) and
+    // record each body's centre and height, so a body can move as one piece.
+    let body = null, bodyC = null, bodyH = null;
+    if (portrait.bodies?.length) {
+        const nb = portrait.bodies.length;
+        body = new Uint8Array(radial.length);
+        bodyC = new Float32Array(nb * 3);
+        bodyH = new Float32Array(nb);
+        const cnt = new Float32Array(nb), lo = new Float32Array(nb).fill(Infinity), hi = new Float32Array(nb).fill(-Infinity);
+        for (let i = 0; i < radial.length; i++) {
+            const u = (pos[i * 3] + cols / 2) / cols;
+            let best = 0, bd = Infinity;
+            portrait.bodies.forEach((bb, k) => { const d = Math.abs(u - bb.cx); if (d < bd) { bd = d; best = k; } });
+            body[i] = best;
+            for (let c = 0; c < 3; c++) bodyC[best * 3 + c] += pos[i * 3 + c];
+            cnt[best]++;
+            lo[best] = Math.min(lo[best], pos[i * 3 + 1]); hi[best] = Math.max(hi[best], pos[i * 3 + 1]);
+        }
+        for (let k = 0; k < nb; k++) {
+            for (let c = 0; c < 3; c++) bodyC[k * 3 + c] /= Math.max(1, cnt[k]);
+            bodyH[k] = hi[k] - lo[k];
+        }
+    }
     return {
         n: radial.length, cols, rows, worldH, cellH,
+        bodies: portrait.bodies || null, body, bodyC, bodyH,
         pos: Float32Array.from(pos),
         rgb: Float32Array.from(rgb),
         uv: Float32Array.from(uv),
         radial: Float32Array.from(radial.map((r) => r / maxR)),
         rdelay: Float32Array.from(rdelay),
     };
+}
+
+/** Where a floating body is at time t, blended in by f (0 = lineup, 1 = afloat). */
+function bodyPose(set, k, t, f, out) {
+    const b = set.bodies[k];
+    const cx = set.bodyC[k * 3], cy = set.bodyC[k * 3 + 1], cz = set.bodyC[k * 3 + 2];
+    out.cx = cx; out.cy = cy; out.cz = cz;
+    out.dx = f * (cx * (SPREAD - 1) + Math.sin(t * 0.21 + b.phase) * 2.2);
+    out.dy = f * (b.lift + Math.sin(t * 0.55 + b.phase) * 1.8);
+    out.dz = f * (b.depth + Math.sin(t * 0.33 + b.phase * 1.3) * 3);
+    out.yaw = f * Math.sin(t * 0.24 + b.phase) * 0.3;
+    out.roll = f * Math.sin(t * 0.17 + b.phase * 0.7) * 0.04;
+    return out;
 }
 
 function shuffled(n) {
@@ -199,6 +240,7 @@ function Voxels({ S, capacity, textures }) {
     }, [capacity]);
     const tileMat = useMemo(makeTileMaterial, []);
     const bound = useRef(null); // which set the tile UVs are currently written for
+    const poses = useMemo(() => [], []);
 
     useEffect(() => {
         cubeRef.current.setColorAt(0, new THREE.Color());
@@ -235,6 +277,27 @@ function Voxels({ S, capacity, textures }) {
                 const cm = morph ? clamp01((p - 0.3) / 0.4) : 1; // colour swaps mid-air
                 for (let c = 0; c < 3; c++) cc[i3 + c] = plan.c0[i3 + c] + (plan.c1[i3 + c] - plan.c0[i3 + c]) * cm;
             }
+        } else if (S.mode === 'rest' && S.set && S.set.bodies && S.float > 0) {
+            // Floating bodies: each girl turns and drifts about her own centre.
+            const set = S.set, f = S.float, t = S.time;
+            const nb = set.bodies.length;
+            for (let k = 0; k < nb; k++) bodyPose(set, k, t, f, poses[k] || (poses[k] = {}));
+            cubes.count = set.n; tiles.count = 0;
+            const sc = 1 - 0.22 * f;
+            for (let i = 0; i < set.n; i++) {
+                const i3 = i * 3, P = poses[set.body[i]];
+                const lx = set.pos[i3] - P.cx, ly = set.pos[i3 + 1] - P.cy, lz = set.pos[i3 + 2] - P.cz;
+                const cy = Math.cos(P.yaw), sy = Math.sin(P.yaw), cr = Math.cos(P.roll), sr = Math.sin(P.roll);
+                const rx = lx * cy + lz * sy, rz = -lx * sy + lz * cy;
+                dummy.position.set(P.cx + rx * cr - ly * sr + P.dx, P.cy + rx * sr + ly * cr + P.dy, P.cz + rz + P.dz);
+                dummy.rotation.set(0, P.yaw, P.roll);
+                dummy.scale.setScalar(sc);
+                dummy.updateMatrix();
+                cubes.setMatrixAt(i, dummy.matrix);
+                const glow = 1 + 0.18 * f; // a touch brighter in space
+                cc[i3] = set.rgb[i3] * glow; cc[i3 + 1] = set.rgb[i3 + 1] * glow; cc[i3 + 2] = set.rgb[i3 + 2] * glow;
+            }
+            S.poses = poses;
         } else if (S.mode === 'rest' && S.set) {
             const set = S.set, flat = S.flat, rev = S.reveal;
             if (bound.current !== set) {
@@ -296,23 +359,139 @@ function Rig({ S, pointer }) {
         const fitW = (S.worldW / 2) / (Math.tan(half) * aspect);
         const base = Math.max(fitH, fitW) / MARGIN + (DEPTH_UNITS / 2) * (1 - S.flat);
 
+        S.time += dt;
         const damp = 1 - Math.exp(-dt * 4);
         smooth.current.x += (pointer.current.x - smooth.current.x) * damp;
         smooth.current.y += (pointer.current.y - smooth.current.y) * damp;
         const par = 1 - S.flat; // no parallax once flat, so the plane lines up with the <img>
 
         const a = S.cam;
-        const yaw = -0.55 * a * S.side + smooth.current.x * 0.12 * par;
-        const pitch = 0.2 * a - smooth.current.y * 0.07 * par;
+        const drift = S.float * Math.sin(S.time * 0.11) * 0.14; // slow orbit around the floating squad
+        const yaw = -0.55 * a * S.side + smooth.current.x * (0.12 + 0.1 * S.float) * par + drift;
+        const pitch = 0.2 * a - smooth.current.y * (0.07 + 0.05 * S.float) * par + S.float * Math.sin(S.time * 0.07) * 0.05;
         const dist = base * (1 + 0.4 * a);
+        // Phones: the docked card covers the bottom of the stage, and a wide
+        // floating squad is short; aim lower so the bodies ride higher.
+        const lift = aspect < 0.9 ? -S.float * S.worldH * 0.2 : 0;
+        look.set(0, lift, 0);
         camera.position.set(
             Math.sin(yaw) * Math.cos(pitch) * dist,
-            Math.sin(pitch) * dist,
+            Math.sin(pitch) * dist + lift,
             Math.cos(yaw) * Math.cos(pitch) * dist,
         );
         camera.lookAt(look);
     });
     return null;
+}
+
+function haloTexture() {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const g = c.getContext('2d');
+    const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    grad.addColorStop(0, 'rgba(255,255,255,0.9)');
+    grad.addColorStop(0.35, 'rgba(255,255,255,0.35)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 128, 128);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+}
+
+/**
+ * Celestial layer for floating portraits: a twinkling starfield, a halo and a
+ * tilted orbit ring per body in its own hue, and faint constellation lines
+ * linking the bodies' heads. Everything fades with S.cosmos.
+ */
+function Cosmos({ S, sets }) {
+    const set = sets.find((x) => x?.bodies);
+    const nb = set?.bodies.length || 0;
+    const stars = useMemo(() => {
+        const mk = (n, seed) => {
+            const a = new Float32Array(n * 3);
+            let r = seed;
+            const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+            for (let i = 0; i < n; i++) {
+                a[i * 3] = (rnd() - 0.5) * 900;
+                a[i * 3 + 1] = (rnd() - 0.5) * 560;
+                a[i * 3 + 2] = -60 - rnd() * 420;
+            }
+            const g = new THREE.BufferGeometry();
+            g.setAttribute('position', new THREE.BufferAttribute(a, 3));
+            return g;
+        };
+        return [mk(900, 7), mk(500, 91)];
+    }, []);
+    const halo = useMemo(haloTexture, []);
+    const starMats = useRef([]);
+    const halos = useRef([]);
+    const rings = useRef([]);
+    const lineRef = useRef();
+    const group = useRef();
+    const linePos = useMemo(() => new Float32Array(Math.max(2, nb) * 3), [nb]);
+
+    useEffect(() => () => { stars.forEach((g) => g.dispose()); halo.dispose(); }, [stars, halo]);
+
+    useFrame(() => {
+        const c = S.cosmos, t = S.time;
+        if (group.current) group.current.visible = c > 0.001;
+        if (c <= 0.001 || !set) return;
+        starMats.current.forEach((m, i) => { if (m) m.opacity = c * (0.55 + 0.35 * Math.sin(t * (1.3 + i * 0.7) + i * 2)); });
+        if (group.current) group.current.rotation.z = t * 0.004;
+        const P = S.poses;
+        for (let k = 0; k < nb; k++) {
+            const p = P?.[k];
+            if (!p) continue;
+            const x = p.cx + p.dx, y = p.cy + p.dy, z = p.cz + p.dz, h = set.bodyH[k];
+            const hs = halos.current[k];
+            if (hs) {
+                hs.position.set(x, y + h * 0.05, z - 14);
+                hs.scale.set(h * 0.55, h * 0.75, 1);
+                hs.material.opacity = c * (0.26 + 0.06 * Math.sin(t * 0.9 + k));
+            }
+            const rg = rings.current[k];
+            if (rg) {
+                rg.position.set(x, y - h * 0.04, z);
+                rg.rotation.set(1.22 + 0.08 * Math.sin(t * 0.3 + k), p.yaw, 0.18 * (k % 2 ? 1 : -1) + t * 0.05);
+                rg.material.opacity = c * 0.4;
+            }
+            linePos[k * 3] = x; linePos[k * 3 + 1] = y + h * 0.42; linePos[k * 3 + 2] = z;
+        }
+        if (lineRef.current) {
+            lineRef.current.geometry.attributes.position.needsUpdate = true;
+            lineRef.current.material.opacity = c * 0.14;
+        }
+    });
+
+    if (!set) return null;
+    return (
+        <group ref={group} visible={false}>
+            {stars.map((g, i) => (
+                <points key={i} geometry={g}>
+                    <pointsMaterial ref={(m) => { starMats.current[i] = m; }} size={i ? 2.4 : 1.5} sizeAttenuation transparent depthWrite={false}
+                        color={i ? '#e9e4ff' : '#ffffff'} opacity={0} toneMapped={false} />
+                </points>
+            ))}
+            {set.bodies.map((b, k) => (
+                <sprite key={`h${k}`} ref={(o) => { halos.current[k] = o; }}>
+                    <spriteMaterial map={halo} color={b.hue} transparent opacity={0} depthWrite={false} blending={THREE.AdditiveBlending} />
+                </sprite>
+            ))}
+            {set.bodies.map((b, k) => (
+                <mesh key={`r${k}`} ref={(o) => { rings.current[k] = o; }}>
+                    <ringGeometry args={[set.bodyH[k] * 0.21, set.bodyH[k] * 0.21 + 0.3, 120]} />
+                    <meshBasicMaterial color={b.hue} transparent opacity={0} side={THREE.DoubleSide} depthWrite={false} toneMapped={false} />
+                </mesh>
+            ))}
+            <line ref={lineRef}>
+                <bufferGeometry>
+                    <bufferAttribute attach="attributes-position" array={linePos} count={nb} itemSize={3} />
+                </bufferGeometry>
+                <lineBasicMaterial color="#cfc6ff" transparent opacity={0} depthWrite={false} />
+            </line>
+        </group>
+    );
 }
 
 function Effects({ S }) {
@@ -346,7 +525,8 @@ export default function VoxelPortrait3D({ className = '', onComplete }) {
     const [shown, setShown] = useState(-1);      // which <img> is showing; -1 = the canvas is
     const [running, setRunning] = useState(true);
     const sets = useRef([]);
-    const S = useRef({ mode: 'plan', plan: null, set: null, idx: 0, t: 0, flat: 0, reveal: 0, cam: 1, side: 1, bloom: 0, worldW: 100, worldH: 100 }).current;
+    const S = useRef({ mode: 'plan', plan: null, set: null, idx: 0, t: 0, flat: 0, reveal: 0, cam: 1, side: 1, bloom: 0, worldW: 100, worldH: 100, float: 0, cosmos: 0, time: 0, poses: null }).current;
+    const [space, setSpace] = useState(false); // deep-space window behind floating portraits
     const [active, setActive] = useState(0);     // character the pills highlight
     const [busy, setBusy] = useState(true);      // mid-transition: pills locked
     const [cycle, setCycle] = useState(0);       // restarts the pill progress bar
@@ -418,6 +598,16 @@ export default function VoxelPortrait3D({ className = '', onComplete }) {
                 }, at + FLAT_S * 0.6 + REVEAL_S + 0.05);
         };
 
+        // DRIFT: a floating set never flattens into an <img>; it spreads out in
+        // space and stays live (the canvas keeps rendering while it's shown).
+        const drift = (tline, at, idx) => {
+            const B = sets.current[idx];
+            tline.add(() => { S.mode = 'rest'; S.set = B; S.idx = idx; S.reveal = 0; S.flat = 0; S.float = 0; setSpace(true); }, at)
+                .to(S, { float: 1, cosmos: 1, worldW: B.cols * SPREAD_FIT, duration: DRIFT_S, ease: 'power2.inOut' }, at)
+                .to(S, { bloom: 0.9, duration: 0.8 }, at)
+                .add(() => { busyNow = false; setBusy(false); setCycle((c) => c + 1); scheduleNext(); }, at + DRIFT_S);
+        };
+
         const scheduleNext = () => {
             tl = gsap.timeline({ delay: HOLD_S });
             tl.add(() => {
@@ -430,6 +620,20 @@ export default function VoxelPortrait3D({ className = '', onComplete }) {
         const morphTo = (next) => {
             const A = sets.current[current], B = sets.current[next];
             busyNow = true; setBusy(true); setActive(next);
+            if (A.bodies) {
+                // Leaving the floating squad: bodies settle back into the lineup,
+                // the cosmos fades, then the cubes morph into the next portrait.
+                setSpace(false);
+                tl = gsap.timeline();
+                tl.to(S, { float: 0, cosmos: 0, worldW: A.cols, duration: 1.1, ease: 'power2.inOut' }, 0)
+                  .add(() => { S.plan = morphPlan(A, B); S.mode = 'plan'; S.t = 0; S.side = -S.side; }, 1.15)
+                  .to(S, { t: MORPH_S, duration: MORPH_S, ease: 'none' }, 1.15)
+                  .to(S, { cam: 0.4, duration: MORPH_S * 0.5, ease: 'sine.inOut', yoyo: true, repeat: 1 }, 1.15)
+                  .to(S, { worldH: B.worldH, worldW: B.cols, duration: MORPH_S, ease: 'power2.inOut' }, 1.15);
+                current = next;
+                if (B.bodies) drift(tl, 1.2 + MORPH_S, next); else reveal(tl, 1.2 + MORPH_S, next, false);
+                return;
+            }
             // Back to the flat, fully-revealed mosaic of A (identical to its <img>).
             S.mode = 'rest'; S.set = A; S.idx = current; S.flat = 1; S.reveal = REVEAL_S; S.cam = 0; S.t = 0;
             setRunning(true);
@@ -444,7 +648,8 @@ export default function VoxelPortrait3D({ className = '', onComplete }) {
               .to(S, { bloom: 0.8, duration: 0.4 }, REVEAL_S * 0.8 + 0.3)
               .to(S, { worldH: B.worldH, worldW: B.cols, duration: MORPH_S, ease: 'power2.inOut' }, REVEAL_S * 0.8 + 0.25); // re-fit for B's size
             current = next;
-            reveal(tl, REVEAL_S * 0.8 + 0.25 + MORPH_S + 0.05, next, false);
+            if (B.bodies) drift(tl, REVEAL_S * 0.8 + 0.25 + MORPH_S + 0.05, next);
+            else reveal(tl, REVEAL_S * 0.8 + 0.25 + MORPH_S + 0.05, next, false);
         };
 
         // Pills / click: jump straight to a character instead of waiting out the hold.
@@ -512,6 +717,7 @@ export default function VoxelPortrait3D({ className = '', onComplete }) {
                     title={idle ? 'Next character' : undefined}
                   >
                    <div className={`vp3-breathe ${idle ? 'is-idle' : ''}`}>
+                    <div className={`vp3-space ${space ? 'is-on' : ''}`} aria-hidden="true" />
                     {PORTRAITS.map((p, i) => (
                         <img
                             key={p.id}
@@ -538,6 +744,7 @@ export default function VoxelPortrait3D({ className = '', onComplete }) {
                                     <Lightformer form="rect" intensity={2} position={[0, 4, 6]} scale={[10, 3, 1]} />
                                     <Lightformer form="rect" intensity={1.2} color={accent} position={[6, 0, -4]} scale={[3, 8, 1]} />
                                 </Environment>
+                                <Cosmos S={S} sets={sets.current} />
                                 <Voxels S={S} capacity={capacity} textures={textures} />
                                 <Rig S={S} pointer={pointer} />
                                 <Effects S={S} />

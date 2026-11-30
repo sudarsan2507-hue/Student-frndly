@@ -60,6 +60,17 @@ const PORTRAITS = [
         cols: [140, 96],
         aspect: 1200 / 1696,
         glow: [[0.073, 0.083, 0.1032, 0.136], [0.4131, 0.083, 0.4452, 0.136], [0.5423, 0.083, 0.5721, 0.136], [0.9584, 0.104, 0.9881, 0.162]],
+        // Celestial scene: instead of resolving into the flat lineup, the squad
+        // floats apart in 3D space. cx = each girl's centre in the lineup (0..1);
+        // hue tints her halo and orbit ring; depth/lift place her in the arc;
+        // phase de-syncs her drift from the others.
+        float: true,
+        bodies: [
+            { id: 'violet', cx: 0.1335, hue: '#9d82ff', depth: -10, lift: 3, phase: 0.0 },
+            { id: 'copper', cx: 0.367, hue: '#ec9a62', depth: 8, lift: -4, phase: 1.7 },
+            { id: 'teal', cx: 0.6126, hue: '#4fd0bf', depth: -4, lift: 4, phase: 3.1 },
+            { id: 'silver', cx: 0.8461, hue: '#d6dbea', depth: 10, lift: -3, phase: 4.6 },
+        ],
         alt: 'Four illustrated women side by side with guns and cigars: violet hair in a leather trench coat, a copper-haired gunslinger, black and teal hair in a bomber jacket, and a silver bob in a pinstripe suit',
     },
 ];

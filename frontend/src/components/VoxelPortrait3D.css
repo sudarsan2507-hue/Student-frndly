@@ -31,6 +31,21 @@
     position: absolute;
     inset: 0;
 }
+
+/* Deep-space window behind the floating squad: an oval of --space that
+   feathers out to transparent, so the tagline and the glass card stay on the
+   page colour. Fades in/out with the squad's drift. */
+.vp3-space {
+    position: absolute;
+    inset: -4% -2%;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 1.6s ease;
+    background:
+        radial-gradient(ellipse 34% 30% at 54% 44%, color-mix(in srgb, var(--space-glow) 70%, transparent), transparent 70%),
+        radial-gradient(ellipse 50% 54% at 50% 50%, var(--space) 0%, var(--space) 52%, color-mix(in srgb, var(--space) 55%, transparent) 74%, transparent 100%);
+}
+.vp3-space.is-on { opacity: 1; }
 .vp3-gl canvas { display: block; }
 .vp3-gl.is-out { visibility: hidden; }
 

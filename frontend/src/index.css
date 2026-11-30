@@ -31,6 +31,11 @@
     --cta-hover: #348870;
     --cta-soft: #E1F3EE;
 
+    /* Deep-space window behind the floating squad on the login hero. Same in
+       both themes (it is a scene, not a surface): --text's indigo, deepened. */
+    --space: #120f26;
+    --space-glow: #2a2160;
+
     /* ── Data semantics (retention only — never decoration) ─ */
     --strong: #2A9D6E;
     --strong-soft: #E3F4EC;
