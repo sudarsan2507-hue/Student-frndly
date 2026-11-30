@@ -19,3 +19,11 @@ services:
         sync: false
       - key: GOOGLE_CLIENT_ID
         sync: false
+      # Voice/text assistant (https://console.groq.com/keys). Without the key,
+      # voice navigation still works but questions about your data are off.
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-20b
+      - key: GROQ_STT_MODEL
+        value: whisper-large-v3-turbo
