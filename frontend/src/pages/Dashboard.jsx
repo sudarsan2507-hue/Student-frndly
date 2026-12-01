@@ -56,6 +56,12 @@ const Dashboard = () => {
     const [testResults, setTestResults] = useState(null);
 
     useEffect(() => { loadSkills(); loadTodayNotes(); }, []);
+    // The voice assistant can add/schedule/practise skills; refresh when it does.
+    useEffect(() => {
+        const onChange = () => loadSkills();
+        window.addEventListener('sf:data-changed', onChange);
+        return () => window.removeEventListener('sf:data-changed', onChange);
+    }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
     const loadSkills = async () => {
         try {

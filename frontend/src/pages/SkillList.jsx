@@ -36,6 +36,12 @@ const SkillList = () => {
     useEffect(() => {
         loadSkills();
     }, []);
+    // The voice assistant can add/schedule/practise skills; refresh when it does.
+    useEffect(() => {
+        const onChange = () => loadSkills();
+        window.addEventListener('sf:data-changed', onChange);
+        return () => window.removeEventListener('sf:data-changed', onChange);
+    }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
     // "Test" from a skill's detail page (and the voice assistant's "test me on
     // X") arrive here with { startTestSkillId }: open that test once the list

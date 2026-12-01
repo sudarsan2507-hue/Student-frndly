@@ -137,6 +137,12 @@ const Calendar = () => {
         }
     };
     useEffect(() => { load(); }, []);
+    // The voice assistant can add/schedule/practise skills; refresh when it does.
+    useEffect(() => {
+        const onChange = () => load();
+        window.addEventListener('sf:data-changed', onChange);
+        return () => window.removeEventListener('sf:data-changed', onChange);
+    }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
     // "Schedule" from the skills list arrives with { scheduleSkill }: pick tomorrow, preselect the skill.
     useEffect(() => {

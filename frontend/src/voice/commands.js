@@ -91,4 +91,4 @@ export function matchSkill(spoken, skills) {
     return best && best.score >= 0.34 ? best.skill : null;
 }
 
-export const HELP_TEXT = 'Say a page, like "open my calendar" or "go to skills". Say "open" and a skill name to see it, or "test me on" a skill. Say "go back", "scroll down", "dark mode" or "log out". Or just ask about your progress, like "what should I practise today?"';
+export const HELP_TEXT = 'Say a page, like "open my calendar" or "go to skills". Say "open" and a skill name to see it, or "test me on" a skill. Say "go back", "scroll down", "dark mode" or "log out". Ask about your progress, like "what should I practise today?", or ask me to do things: "add a skill for TOC", "schedule Python for tomorrow", "I practised React today".';

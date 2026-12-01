@@ -148,8 +148,15 @@ export default function VoiceAssistant() {
         try {
             const history = log.slice(-6).map((h) => ({ role: h.role, content: h.text }));
             const res = await api.post('/assistant/ask', { text, page: PAGE_NAMES[location.pathname] || location.pathname, history });
-            const { reply, navigate: to } = res.data?.data || {};
-            if (to) navigate(to);
+            const { reply, navigate: to, startTestSkillId, changed } = res.data?.data || {};
+            if (changed) {
+                // The assistant added/scheduled/practised something: drop the
+                // cached skill list and let open pages reload their data.
+                skillsCache.current = null;
+                window.dispatchEvent(new CustomEvent('sf:data-changed'));
+            }
+            if (startTestSkillId) navigate('/skills', { state: { startTestSkillId } });
+            else if (to) navigate(to);
             await say(reply || "I couldn't find an answer to that.");
         } catch (err) {
             const status = err.response?.status;
@@ -270,7 +277,7 @@ export default function VoiceAssistant() {
                             {!log.length && !interim && (
                                 <p className="va-empty">
                                     {loggedIn
-                                        ? 'Try "what should I practise today?", "open my calendar" or "test me on Python".'
+                                        ? 'Try "what should I practise today?", "add a skill for TOC" or "schedule Python for tomorrow".'
                                         : 'Try "sign up" or "open the log in page". Log in to ask about your progress.'}
                                 </p>
                             )}
