@@ -2,6 +2,7 @@
    Page background matches --paper so the voxel canvas (which draws on
    transparency) sits on the current theme's own colour, light or dark. ── */
 .lr-root {
+  --card-reserve: 424px; /* widest card + gap; VoxelPortrait.css keeps characters out of it */
   position: relative;
   min-height: 100dvh;
   overflow: hidden;

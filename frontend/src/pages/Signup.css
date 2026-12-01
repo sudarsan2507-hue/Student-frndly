@@ -3,6 +3,7 @@
    glass card docked right; on narrow screens it docks to the bottom. */
 
 .sg-root {
+  --card-reserve: 444px; /* widest card + gap; VoxelPortrait.css keeps characters out of it */
   position: relative;
   min-height: 100dvh;
   overflow: hidden;

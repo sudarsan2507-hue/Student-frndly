@@ -20,13 +20,20 @@
    position:relative ancestor doesn't shrink an inset:0 absolute child. */
 .voxel-content {
     position: absolute;
-    top: 64px;
+    top: 0; /* desktop: from the very top, so bleed portraits run off the screen edge */
     left: 0;
     right: 0;
     bottom: 8px;
     display: flex;
     align-items: center;
     justify-content: center;
+}
+
+/* Desktop: the auth card floats in a right-hand column. Keep the characters
+   out of it, so they're fitted (zoomed) to the space that is actually free
+   instead of disappearing behind the card. --card-reserve is set per page. */
+@media (min-width: 921px) {
+    .voxel-content { right: calc(8vw + var(--card-reserve, 424px)); }
 }
 
 @media (max-width: 920px) {
