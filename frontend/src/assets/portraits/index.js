@@ -45,6 +45,7 @@ import squadDepth from './squad-depth.png';
 const PORTRAITS = [
     {
         id: 'kitty',
+        bleed: true, // desktop: fill from the top so her cut-off ear tips sit above the screen edge
         color: kittyColor,
         depth: kittyDepth,
         cols: [96, 60],

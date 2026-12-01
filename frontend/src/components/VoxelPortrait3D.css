@@ -65,6 +65,23 @@
 }
 .vp3-real.is-in { opacity: 1; }
 
+/* Bleed (kitty, desktop): cover the box from the top, starting 2% above it,
+   so the art's cut-off top edge is off-screen. Mirrors BLEED_OVER and the
+   cover fit in the Rig, so the 3D mosaic still lines up pixel for pixel. */
+@media (min-width: 921px) {
+    .vp3-real--bleed {
+        top: -2%;
+        bottom: auto;
+        left: 0;
+        right: 0;
+        margin: 0;
+        width: 100%;
+        height: 102%;
+        object-fit: cover;
+        object-position: 50% 0;
+    }
+}
+
 /* Character pills: which one is up, a progress bar to the next, click to
    jump. Bottom-right, clear of the character's feet; hidden on narrow screens where the docked
    card sits there (tapping the character still advances). */

@@ -50,6 +50,15 @@ const HOLD_S = 7;
 const DRIFT_S = 1.8;          // squad: lineup -> floating bodies
 const SPREAD = 1.22;          // how far apart the floating bodies drift (x)
 const SPREAD_FIT = 1.32;      // widen the camera fit to keep the spread in frame
+const FORM_S = 6;             // squad: seconds per formation
+const FORM_MOVE_S = 2.6;      // ...and how long the move between formations takes
+const SQUAD_HOLD_S = 19;      // the squad stays up long enough to show all three formations
+const holdOf = (p) => (p?.float ? SQUAD_HOLD_S : HOLD_S);
+// Bleed portraits (kitty) fill their box edge to edge, top-aligned, with the
+// top edge 2% above the box (BLEED_OVER), so the art's own cut-off top edge
+// sits off-screen. Must match .vp3-real--bleed in VoxelPortrait3D.css.
+const BLEED_OVER = 0.02;
+const bleedMQ = typeof window !== 'undefined' ? window.matchMedia('(min-width: 921px)') : null;
 const EMBER = new THREE.Color(1.0, 0.42, 0.12).multiplyScalar(3.4);
 
 const easeOutQuart = (p) => 1 - (1 - p) ** 4;
@@ -147,16 +156,44 @@ async function buildSet(portrait, cols) {
     };
 }
 
+/**
+ * Squad formations. Each returns body k's target centre (world units) at
+ * time t; bodyPose blends between two of them (S.formA -> S.formB by
+ * S.formMix) and then blends the result in from the lineup by f.
+ */
+const FORMATIONS = [
+    // Arc: spread out at staggered depths, each bobbing on its own phase.
+    (set, k, t, b, c) => ({
+        x: c.x * SPREAD + Math.sin(t * 0.21 + b.phase) * 2.2,
+        y: c.y + b.lift + Math.sin(t * 0.55 + b.phase) * 1.8,
+        z: c.z + b.depth + Math.sin(t * 0.33 + b.phase * 1.3) * 3,
+    }),
+    // Orbit: all four circle a shared centre, like moons.
+    (set, k, t, b, c) => {
+        const n = set.bodies.length, a = t * 0.17 + (k * Math.PI * 2) / n, r = set.cols * 0.31;
+        return { x: Math.sin(a) * r, y: c.y + Math.sin(t * 0.5 + b.phase) * 1.4, z: Math.cos(a) * r * 0.45 - 4 };
+    },
+    // Tiers: alternate high/back and low/front, a constellation.
+    (set, k, t, b, c) => ({
+        x: c.x * 0.96,
+        y: c.y + (k % 2 ? -7 : 7) + Math.sin(t * 0.6 + b.phase) * 1.4,
+        z: c.z + (k % 2 ? 12 : -12) + Math.sin(t * 0.3 + b.phase) * 2,
+    }),
+];
+const easeIO = (p) => (p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2);
+
 /** Where a floating body is at time t, blended in by f (0 = lineup, 1 = afloat). */
-function bodyPose(set, k, t, f, out) {
+function bodyPose(set, k, t, f, out, S) {
     const b = set.bodies[k];
-    const cx = set.bodyC[k * 3], cy = set.bodyC[k * 3 + 1], cz = set.bodyC[k * 3 + 2];
-    out.cx = cx; out.cy = cy; out.cz = cz;
-    out.dx = f * (cx * (SPREAD - 1) + Math.sin(t * 0.21 + b.phase) * 2.2);
-    out.dy = f * (b.lift + Math.sin(t * 0.55 + b.phase) * 1.8);
-    out.dz = f * (b.depth + Math.sin(t * 0.33 + b.phase * 1.3) * 3);
-    out.yaw = f * Math.sin(t * 0.24 + b.phase) * 0.3;
-    out.roll = f * Math.sin(t * 0.17 + b.phase * 0.7) * 0.04;
+    const c = { x: set.bodyC[k * 3], y: set.bodyC[k * 3 + 1], z: set.bodyC[k * 3 + 2] };
+    out.cx = c.x; out.cy = c.y; out.cz = c.z;
+    const A = FORMATIONS[S.formA](set, k, t, b, c), B = FORMATIONS[S.formB](set, k, t, b, c);
+    const m = easeIO(S.formMix);
+    out.dx = f * (A.x + (B.x - A.x) * m - c.x);
+    out.dy = f * (A.y + (B.y - A.y) * m - c.y);
+    out.dz = f * (A.z + (B.z - A.z) * m - c.z);
+    out.yaw = f * Math.sin(t * 0.24 + b.phase) * 0.22;
+    out.roll = f * Math.sin(t * 0.17 + b.phase * 0.7) * 0.035;
     return out;
 }
 
@@ -278,25 +315,52 @@ function Voxels({ S, capacity, textures }) {
                 for (let c = 0; c < 3; c++) cc[i3 + c] = plan.c0[i3 + c] + (plan.c1[i3 + c] - plan.c0[i3 + c]) * cm;
             }
         } else if (S.mode === 'rest' && S.set && S.set.bodies && S.float > 0) {
-            // Floating bodies: each girl turns and drifts about her own centre.
-            const set = S.set, f = S.float, t = S.time;
+            // Floating bodies. Each girl turns and drifts about her own centre;
+            // once afloat her cubes flatten (fflat) and flip into tiles of the
+            // real artwork (freveal), so she floats as her actual picture.
+            const set = S.set, f = S.float, t = S.time, rv = S.freveal, ff = S.fflat;
+            if (bound.current !== set) {
+                tiles.geometry.attributes.aUvRect.array.set(set.uv);
+                tiles.geometry.attributes.aUvRect.needsUpdate = true;
+                tileMat.map = textures[S.idx];
+                tileMat.needsUpdate = true;
+                bound.current = set;
+            }
             const nb = set.bodies.length;
-            for (let k = 0; k < nb; k++) bodyPose(set, k, t, f, poses[k] || (poses[k] = {}));
-            cubes.count = set.n; tiles.count = 0;
-            const sc = 1 - 0.22 * f;
+            for (let k = 0; k < nb; k++) bodyPose(set, k, t, f, poses[k] || (poses[k] = {}), S);
+            cubes.count = set.n; tiles.count = set.n;
             for (let i = 0; i < set.n; i++) {
                 const i3 = i * 3, P = poses[set.body[i]];
-                const lx = set.pos[i3] - P.cx, ly = set.pos[i3 + 1] - P.cy, lz = set.pos[i3 + 2] - P.cz;
+                const lx = set.pos[i3] - P.cx, ly = set.pos[i3 + 1] - P.cy, lz = (set.pos[i3 + 2] - P.cz) * (1 - ff);
                 const cy = Math.cos(P.yaw), sy = Math.sin(P.yaw), cr = Math.cos(P.roll), sr = Math.sin(P.roll);
                 const rx = lx * cy + lz * sy, rz = -lx * sy + lz * cy;
-                dummy.position.set(P.cx + rx * cr - ly * sr + P.dx, P.cy + rx * sr + ly * cr + P.dy, P.cz + rz + P.dz);
-                dummy.rotation.set(0, P.yaw, P.roll);
-                dummy.scale.setScalar(sc);
+                const wx = P.cx + rx * cr - ly * sr + P.dx, wy = P.cy + rx * sr + ly * cr + P.dy, wz = P.cz + rz + P.dz;
+                const r = clamp01((rv - set.rdelay[i]) / FLIP_S);
+                dummy.position.set(wx, wy, wz);
+                dummy.rotation.set(0, P.yaw + (r < 0.5 ? (r / 0.5) * Math.PI / 2 : 0), P.roll);
+                dummy.scale.setScalar(r < 0.5 ? 1 : 0);
                 dummy.updateMatrix();
                 cubes.setMatrixAt(i, dummy.matrix);
-                const glow = 1 + 0.18 * f; // a touch brighter in space
-                cc[i3] = set.rgb[i3] * glow; cc[i3 + 1] = set.rgb[i3 + 1] * glow; cc[i3 + 2] = set.rgb[i3 + 2] * glow;
+                // Cubes in space: lift brightness (not colour) so dark outfits
+                // read as slate instead of vanishing; embers (> 1) untouched.
+                const r0 = set.rgb[i3], g0 = set.rgb[i3 + 1], b0 = set.rgb[i3 + 2];
+                if (r0 > 1 || g0 > 1 || b0 > 1) { cc[i3] = r0; cc[i3 + 1] = g0; cc[i3 + 2] = b0; }
+                else {
+                    const L = 0.2126 * r0 + 0.7152 * g0 + 0.0722 * b0;
+                    const target = Math.min(0.95, Math.sqrt(L) * 0.95 + 0.04);
+                    const m = 1 + (Math.min(4, target / Math.max(L, 0.02)) - 1) * 0.6 * f;
+                    const fl = 0.045 * f;
+                    cc[i3] = Math.min(1.2, r0 * m + fl); cc[i3 + 1] = Math.min(1.2, g0 * m + fl); cc[i3 + 2] = Math.min(1.2, b0 * m + fl * 1.6);
+                }
+                const q = r < 0.5 ? 0 : (r - 0.5) / 0.5;
+                dummy.rotation.set(0, P.yaw - (1 - easeOutQuart(q)) * Math.PI / 2, P.roll);
+                dummy.scale.set(r < 0.5 ? 0 : 1, r < 0.5 ? 0 : set.cellH, 1);
+                dummy.updateMatrix();
+                tiles.setMatrixAt(i, dummy.matrix);
+                tc[i3] = tc[i3 + 1] = tc[i3 + 2] = 1 + 1.15 * Math.sin(Math.PI * q);
             }
+            tiles.instanceMatrix.needsUpdate = true;
+            tiles.instanceColor.needsUpdate = true;
             S.poses = poses;
         } else if (S.mode === 'rest' && S.set) {
             const set = S.set, flat = S.flat, rev = S.reveal;
@@ -357,7 +421,13 @@ function Rig({ S, pointer }) {
         const aspect = size.width / Math.max(1, size.height);
         const fitH = (S.worldH / 2) / Math.tan(half);
         const fitW = (S.worldW / 2) / (Math.tan(half) * aspect);
-        const base = Math.max(fitH, fitW) / MARGIN + (DEPTH_UNITS / 2) * (1 - S.flat);
+        const relief = (DEPTH_UNITS / 2) * (1 - S.flat);
+        // Contain (default) vs cover-from-the-top (bleed, desktop only).
+        const tan = Math.tan(half);
+        const dBleed = Math.min(fitW, S.worldH / ((2 + 4 * BLEED_OVER) * tan));
+        const bl = bleedMQ?.matches ? S.bleed : 0;
+        const base = (Math.max(fitH, fitW) / MARGIN) * (1 - bl) + dBleed * bl + relief;
+        const bleedY = bl * (S.worldH / 2 - (1 + 2 * BLEED_OVER) * tan * dBleed);
 
         S.time += dt;
         const damp = 1 - Math.exp(-dt * 4);
@@ -366,17 +436,19 @@ function Rig({ S, pointer }) {
         const par = 1 - S.flat; // no parallax once flat, so the plane lines up with the <img>
 
         const a = S.cam;
-        const drift = S.float * Math.sin(S.time * 0.11) * 0.14; // slow orbit around the floating squad
-        const yaw = -0.55 * a * S.side + smooth.current.x * (0.12 + 0.1 * S.float) * par + drift;
-        const pitch = 0.2 * a - smooth.current.y * (0.07 + 0.05 * S.float) * par + S.float * Math.sin(S.time * 0.07) * 0.05;
+        // Afloat: a slow, small orbit and gentler cursor parallax, so pointing at
+        // the card can't swing the squad out of its column.
+        const drift = S.float * Math.sin(S.time * 0.11) * 0.07;
+        const yaw = -0.55 * a * S.side + smooth.current.x * (0.12 - 0.06 * S.float) * par + drift;
+        const pitch = 0.2 * a - smooth.current.y * (0.07 - 0.03 * S.float) * par + S.float * Math.sin(S.time * 0.07) * 0.04;
         const dist = base * (1 + 0.4 * a);
         // Phones: the docked card covers the bottom of the stage, and a wide
         // floating squad is short; aim lower so the bodies ride higher.
         const lift = aspect < 0.9 ? -S.float * S.worldH * 0.2 : 0;
-        look.set(0, lift, 0);
+        look.set(0, lift + bleedY, 0);
         camera.position.set(
             Math.sin(yaw) * Math.cos(pitch) * dist,
-            Math.sin(pitch) * dist + lift,
+            Math.sin(pitch) * dist + lift + bleedY,
             Math.cos(yaw) * Math.cos(pitch) * dist,
         );
         camera.lookAt(look);
@@ -525,7 +597,7 @@ export default function VoxelPortrait3D({ className = '', onComplete }) {
     const [shown, setShown] = useState(-1);      // which <img> is showing; -1 = the canvas is
     const [running, setRunning] = useState(true);
     const sets = useRef([]);
-    const S = useRef({ mode: 'plan', plan: null, set: null, idx: 0, t: 0, flat: 0, reveal: 0, cam: 1, side: 1, bloom: 0, worldW: 100, worldH: 100, float: 0, cosmos: 0, time: 0, poses: null }).current;
+    const S = useRef({ mode: 'plan', plan: null, set: null, idx: 0, t: 0, flat: 0, reveal: 0, cam: 1, side: 1, bloom: 0, worldW: 100, worldH: 100, float: 0, cosmos: 0, time: 0, poses: null, fflat: 0, freveal: 0, bleed: PORTRAITS[0].bleed ? 1 : 0, formA: 0, formB: 0, formMix: 0 }).current;
     const [space, setSpace] = useState(false); // deep-space window behind floating portraits
     const [active, setActive] = useState(0);     // character the pills highlight
     const [busy, setBusy] = useState(true);      // mid-transition: pills locked
@@ -602,14 +674,30 @@ export default function VoxelPortrait3D({ className = '', onComplete }) {
         // space and stays live (the canvas keeps rendering while it's shown).
         const drift = (tline, at, idx) => {
             const B = sets.current[idx];
-            tline.add(() => { S.mode = 'rest'; S.set = B; S.idx = idx; S.reveal = 0; S.flat = 0; S.float = 0; setSpace(true); }, at)
+            tline.add(() => {
+                S.mode = 'rest'; S.set = B; S.idx = idx; S.reveal = 0; S.flat = 0; S.float = 0;
+                S.fflat = 0; S.freveal = 0; S.formA = 0; S.formB = 0; S.formMix = 0; setSpace(true);
+            }, at)
                 .to(S, { float: 1, cosmos: 1, worldW: B.cols * SPREAD_FIT, duration: DRIFT_S, ease: 'power2.inOut' }, at)
                 .to(S, { bloom: 0.9, duration: 0.8 }, at)
-                .add(() => { busyNow = false; setBusy(false); setCycle((c) => c + 1); scheduleNext(); }, at + DRIFT_S);
+                .to(S, { fflat: 1, duration: FLAT_S, ease: 'power2.inOut' }, at + DRIFT_S * 0.75)
+                .to(S, { freveal: REVEAL_S, duration: REVEAL_S, ease: 'none' }, at + DRIFT_S * 0.75 + FLAT_S * 0.6)
+                .add(() => { busyNow = false; setBusy(false); setCycle((c) => c + 1); startFormations(); scheduleNext(); },
+                    at + DRIFT_S * 0.75 + FLAT_S * 0.6 + REVEAL_S);
+        };
+
+        // Squad: step through the formations while it's up.
+        let formTl = null;
+        const startFormations = () => {
+            formTl?.kill();
+            formTl = gsap.timeline({ repeat: -1, delay: FORM_S - FORM_MOVE_S });
+            formTl.add(() => { S.formA = S.formB; S.formB = (S.formB + 1) % FORMATIONS.length; S.formMix = 0; })
+                .to(S, { formMix: 1, duration: FORM_MOVE_S, ease: 'none' })
+                .to({}, { duration: FORM_S - FORM_MOVE_S });
         };
 
         const scheduleNext = () => {
-            tl = gsap.timeline({ delay: HOLD_S });
+            tl = gsap.timeline({ delay: holdOf(PORTRAITS[current]) });
             tl.add(() => {
                 const next = (current + 1) % PORTRAITS.length;
                 if (typing() || !sets.current[next]) { tl.kill(); scheduleNext(); return; }
@@ -623,15 +711,19 @@ export default function VoxelPortrait3D({ className = '', onComplete }) {
             if (A.bodies) {
                 // Leaving the floating squad: bodies settle back into the lineup,
                 // the cosmos fades, then the cubes morph into the next portrait.
-                setSpace(false);
+                formTl?.kill();
+                const U = REVEAL_S * 0.8; // tiles flip back to cubes first
                 tl = gsap.timeline();
-                tl.to(S, { float: 0, cosmos: 0, worldW: A.cols, duration: 1.1, ease: 'power2.inOut' }, 0)
-                  .add(() => { S.plan = morphPlan(A, B); S.mode = 'plan'; S.t = 0; S.side = -S.side; }, 1.15)
-                  .to(S, { t: MORPH_S, duration: MORPH_S, ease: 'none' }, 1.15)
-                  .to(S, { cam: 0.4, duration: MORPH_S * 0.5, ease: 'sine.inOut', yoyo: true, repeat: 1 }, 1.15)
-                  .to(S, { worldH: B.worldH, worldW: B.cols, duration: MORPH_S, ease: 'power2.inOut' }, 1.15);
+                tl.to(S, { freveal: 0, duration: U, ease: 'none' }, 0)
+                  .to(S, { fflat: 0, duration: FLAT_S, ease: 'power2.inOut' }, U * 0.6)
+                  .add(() => setSpace(false), U)
+                  .to(S, { float: 0, cosmos: 0, formMix: 0, worldW: A.cols, duration: 1.1, ease: 'power2.inOut' }, U)
+                  .add(() => { S.formA = 0; S.formB = 0; S.plan = morphPlan(A, B); S.mode = 'plan'; S.t = 0; S.side = -S.side; }, U + 1.15)
+                  .to(S, { t: MORPH_S, duration: MORPH_S, ease: 'none' }, U + 1.15)
+                  .to(S, { cam: 0.4, duration: MORPH_S * 0.5, ease: 'sine.inOut', yoyo: true, repeat: 1 }, U + 1.15)
+                  .to(S, { worldH: B.worldH, worldW: B.cols, bleed: PORTRAITS[next].bleed ? 1 : 0, duration: MORPH_S, ease: 'power2.inOut' }, U + 1.15);
                 current = next;
-                if (B.bodies) drift(tl, 1.2 + MORPH_S, next); else reveal(tl, 1.2 + MORPH_S, next, false);
+                if (B.bodies) drift(tl, U + 1.2 + MORPH_S, next); else reveal(tl, U + 1.2 + MORPH_S, next, false);
                 return;
             }
             // Back to the flat, fully-revealed mosaic of A (identical to its <img>).
@@ -646,7 +738,7 @@ export default function VoxelPortrait3D({ className = '', onComplete }) {
               .to(S, { t: MORPH_S, duration: MORPH_S, ease: 'none' }, REVEAL_S * 0.8 + 0.25)
               .to(S, { cam: 0.4, duration: MORPH_S * 0.5, ease: 'sine.inOut', yoyo: true, repeat: 1 }, REVEAL_S * 0.8 + 0.25)
               .to(S, { bloom: 0.8, duration: 0.4 }, REVEAL_S * 0.8 + 0.3)
-              .to(S, { worldH: B.worldH, worldW: B.cols, duration: MORPH_S, ease: 'power2.inOut' }, REVEAL_S * 0.8 + 0.25); // re-fit for B's size
+              .to(S, { worldH: B.worldH, worldW: B.cols, bleed: PORTRAITS[next].bleed ? 1 : 0, duration: MORPH_S, ease: 'power2.inOut' }, REVEAL_S * 0.8 + 0.25); // re-fit for B's size
             current = next;
             if (B.bodies) drift(tl, REVEAL_S * 0.8 + 0.25 + MORPH_S + 0.05, next);
             else reveal(tl, REVEAL_S * 0.8 + 0.25 + MORPH_S + 0.05, next, false);
@@ -668,7 +760,7 @@ export default function VoxelPortrait3D({ className = '', onComplete }) {
           .to(S, { bloom: 0.9, duration: 0.8, ease: 'power2.out' }, INTRO_S - 0.9);
         reveal(tl, INTRO_S + 0.15, 0, true);
 
-        return () => { killed = true; ctl.current = null; tl?.kill(); gsap.killTweensOf(S); };
+        return () => { killed = true; ctl.current = null; tl?.kill(); formTl?.kill(); gsap.killTweensOf(S); };
     }, [ready, S]);
 
     // Idle: once a cutout is showing, the stage tilts a few degrees toward the
@@ -724,7 +816,7 @@ export default function VoxelPortrait3D({ className = '', onComplete }) {
                             src={p.color}
                             alt={i === shown ? p.alt : ''}
                             aria-hidden={i === shown ? undefined : 'true'}
-                            className={`vp3-real ${i === shown ? 'is-in' : ''}`}
+                            className={`vp3-real ${p.bleed ? 'vp3-real--bleed' : ''} ${i === shown ? 'is-in' : ''}`}
                             draggable="false"
                         />
                     ))}
@@ -767,7 +859,7 @@ export default function VoxelPortrait3D({ className = '', onComplete }) {
                                 onClick={() => ctl.current?.goTo(i)}
                             >
                                 {i === active && !busy && (
-                                    <span key={cycle} className="vp3-pill-fill" style={{ animationDuration: `${HOLD_S}s` }} />
+                                    <span key={cycle} className="vp3-pill-fill" style={{ animationDuration: `${holdOf(p)}s` }} />
                                 )}
                             </button>
                         ))}
