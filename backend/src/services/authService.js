@@ -4,7 +4,13 @@ import crypto from 'crypto';
 import { OAuth2Client } from 'google-auth-library';
 import logger from '../utils/logger.js';
 
-const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '24h';
+// Host dashboards make it easy to save "24h " or "\"24h\"" by accident, and
+// jsonwebtoken rejects those, which broke every login. Strip quotes/spaces and
+// fall back to 24h unless the value is a plain timespan like 3600, 24h or 7d.
+const rawExpiry = String(process.env.JWT_EXPIRES_IN ?? '').trim().replace(/^["']|["']$/g, '').trim();
+const JWT_EXPIRES_IN = /^\d+$/.test(rawExpiry) ? Number(rawExpiry)
+    : /^\d+(\.\d+)?\s*(ms|s|m|h|d|w|y)$/i.test(rawExpiry) ? rawExpiry
+        : '24h';
 
 // In-memory revoked-token set keyed by jti.
 // Cleared every 25 h — anything older than JWT_EXPIRES_IN is already invalid.
