@@ -108,6 +108,12 @@ app.use('/api/assistant', createAssistantRoutes(assistantService, authMiddleware
 app.get('/api/health', (req, res) => res.json({ status: 'ok', storage: 'SQLite' }));
 app.use(errorHandler);
 
+// Serverless (Vercel): no listen(); api/[...slug].mjs awaits `ready` and
+// hands each request to the app.
+export const ready = process.env.VERCEL
+    ? storage.initialize().then(() => noteStorage.initialize())
+    : Promise.resolve();
+
 const startServer = async () => {
     try {
         await storage.initialize();
@@ -121,5 +127,5 @@ const startServer = async () => {
     }
 };
 
-startServer();
+if (!process.env.VERCEL) startServer();
 export default app;

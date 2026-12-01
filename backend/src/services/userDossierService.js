@@ -18,7 +18,7 @@ import { fileURLToPath } from 'url';
  */
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DOSSIER_DIR = path.resolve(__dirname, '../../data/dossiers');
+const DOSSIER_DIR = process.env.VERCEL ? '/tmp/sf-data/dossiers' : path.resolve(__dirname, '../../data/dossiers');
 const STALE_MS = 30 * 1000;
 
 // Spoken-friendly dates ("13 Sept 2026"): replies are read aloud.

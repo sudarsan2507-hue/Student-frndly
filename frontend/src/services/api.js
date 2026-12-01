@@ -8,7 +8,14 @@ import axios from 'axios';
 // frontend/.env.example, which already documented this convention).
 // Falls back to '/api' if unset, which is only correct when a backend is
 // actually reachable at that same origin.
-const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
+// A deployed build can never reach "localhost": if the configured URL points
+// there (a leftover local value in the host's env settings), use this site's
+// own /api, which is where the Vercel deployment serves the backend
+// (api/[...slug].mjs).
+const configured = import.meta.env.VITE_API_URL;
+const API_BASE_URL = configured && !(import.meta.env.PROD && /\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(configured))
+    ? configured
+    : '/api';
 
 /**
  * Axios instance with authentication interceptors

@@ -1,3 +1,4 @@
+import fsSync from 'fs';
 import Database from 'better-sqlite3';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -9,7 +10,17 @@ import logger from '../utils/logger.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const DB_PATH = path.join(__dirname, '../../data/app.db');
+// On Vercel (serverless) the deployment is read-only except /tmp: copy the
+// committed demo database there on cold start. Data written there lasts only
+// as long as the function instance (fine for the public demo).
+const BUNDLED_DB = path.join(__dirname, '../../data/app.db');
+const DB_PATH = process.env.VERCEL ? '/tmp/sf-data/app.db' : BUNDLED_DB;
+if (process.env.VERCEL && !fsSync.existsSync(DB_PATH)) {
+    fsSync.mkdirSync('/tmp/sf-data', { recursive: true });
+    for (const ext of ['', '-wal', '-shm']) {
+        if (fsSync.existsSync(BUNDLED_DB + ext)) fsSync.copyFileSync(BUNDLED_DB + ext, DB_PATH + ext);
+    }
+}
 const DATA_DIR = path.join(__dirname, '../../data');
 
 /**
