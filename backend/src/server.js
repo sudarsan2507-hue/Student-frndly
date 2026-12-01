@@ -71,7 +71,7 @@ const knowledgeService = new KnowledgeService(storage, skillService, quickTestSe
 const adminService = new AdminService(storage, skillService);
 const mlService = new MLService(storage, skillService);
 const dossierService = new UserDossierService(storage, skillService);
-const assistantService = new AssistantService(dossierService);
+const assistantService = new AssistantService(dossierService, skillService, calendarService);
 
 // Controllers
 const authController = new AuthController(authService);
