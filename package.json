@@ -1,0 +1,8 @@
+{
+    "name": "student-frndly",
+    "private": true,
+    "description": "Repo root: only pins the Node version Vercel builds and runs with. The apps live in frontend/ and backend/.",
+    "engines": {
+        "node": "24.x"
+    }
+}
