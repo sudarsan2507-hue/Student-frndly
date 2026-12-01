@@ -5,12 +5,16 @@
     "framework": "vite",
     "rewrites": [
         {
-            "source": "/((?!api/).*)",
+            "source": "/api/:path*",
+            "destination": "/api?__path=:path*"
+        },
+        {
+            "source": "/((?!api).*)",
             "destination": "/index.html"
         }
     ],
     "functions": {
-        "api/[...slug].mjs": {
+        "api/index.mjs": {
             "includeFiles": "backend/data/app.db*",
             "maxDuration": 30
         }
