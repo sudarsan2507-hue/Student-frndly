@@ -15,7 +15,7 @@
     ],
     "functions": {
         "api/index.mjs": {
-            "includeFiles": "backend/data/app.db*",
+            "includeFiles": "backend/{data/app.db*,node_modules/@libsql/**,node_modules/libsql/**}",
             "maxDuration": 30
         }
     }

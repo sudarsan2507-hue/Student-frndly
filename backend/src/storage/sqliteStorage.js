@@ -1,5 +1,6 @@
 import fsSync from 'fs';
 import Database from 'better-sqlite3';
+import LibsqlDatabase from 'libsql';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import fs from 'fs/promises';
@@ -10,12 +11,47 @@ import logger from '../utils/logger.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+// Persistent database: when TURSO_DATABASE_URL is set, every instance talks
+// to the same hosted database (Turso) through `libsql`, which has the same
+// synchronous API as better-sqlite3. Rows from libsql carry an extra
+// `_metadata` field; strip it so it never reaches API responses.
+// Read lazily: ES imports run before server.js calls dotenv.config().
+const tursoUrl = () => process.env.TURSO_DATABASE_URL;
+const strip = (row) => {
+    if (row && typeof row === 'object' && '_metadata' in row) { const { _metadata, ...rest } = row; return rest; }
+    return row;
+};
+function openTurso() {
+    const db = new LibsqlDatabase(tursoUrl(), { authToken: process.env.TURSO_AUTH_TOKEN });
+    return {
+        prepare(sql) {
+            // libsql's remote mode doesn't bind named parameters (@name), which
+            // the storage code uses throughout: rewrite them to positional ?
+            // and pass the object's values in placeholder order.
+            const names = [];
+            const text = sql.replace(/[@:$]([A-Za-z_][A-Za-z0-9_]*)/g, (_, n) => { names.push(n); return '?'; });
+            const st = db.prepare(text);
+            const args = (a) => (names.length && a.length === 1 && a[0] && typeof a[0] === 'object' && !Array.isArray(a[0])
+                ? names.map((n) => (a[0][n] === undefined ? null : a[0][n]))
+                : a);
+            return {
+                get: (...a) => strip(st.get(...args(a))),
+                all: (...a) => st.all(...args(a)).map(strip),
+                run: (...a) => st.run(...args(a)),
+            };
+        },
+        exec: (sql) => db.exec(sql),
+        pragma: (p) => { try { return db.pragma(p); } catch { return []; } },
+        transaction: (fn) => db.transaction(fn),
+    };
+}
+
 // On Vercel (serverless) the deployment is read-only except /tmp: copy the
 // committed demo database there on cold start. Data written there lasts only
 // as long as the function instance (fine for the public demo).
 const BUNDLED_DB = path.join(__dirname, '../../data/app.db');
 const DB_PATH = process.env.VERCEL ? '/tmp/sf-data/app.db' : BUNDLED_DB;
-if (process.env.VERCEL && !fsSync.existsSync(DB_PATH)) {
+if (process.env.VERCEL && !tursoUrl() && !fsSync.existsSync(DB_PATH)) {
     fsSync.mkdirSync('/tmp/sf-data', { recursive: true });
     for (const ext of ['', '-wal', '-shm']) {
         if (fsSync.existsSync(BUNDLED_DB + ext)) fsSync.copyFileSync(BUNDLED_DB + ext, DB_PATH + ext);
@@ -43,10 +79,11 @@ class SQLiteStorage extends DataAccess {
         if (this.initialized) return;
 
         // Open (or create) the database file
-        this.db = new Database(DB_PATH);
+        const TURSO_URL = tursoUrl();
+        this.db = TURSO_URL ? openTurso() : new Database(DB_PATH);
 
-        // Enable WAL mode for better concurrency and performance
-        this.db.pragma('journal_mode = WAL');
+        // Enable WAL mode for better concurrency and performance (local file only)
+        if (!TURSO_URL) this.db.pragma('journal_mode = WAL');
         this.db.pragma('foreign_keys = ON');
 
         // Create all tables
@@ -62,7 +99,7 @@ class SQLiteStorage extends DataAccess {
         } catch (e) { /* Column already exists — safe to ignore */ }
 
         this.initialized = true;
-        logger.info(`SQLite database initialized at ${DB_PATH}`);
+        logger.info(TURSO_URL ? 'Database initialized (Turso)' : `SQLite database initialized at ${DB_PATH}`);
     }
 
     _createTables() {
